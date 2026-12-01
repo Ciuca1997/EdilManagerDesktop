@@ -17,10 +17,12 @@ public partial class MainViewModel : ObservableObject, INavigationService
     private readonly AziendaService _aziendaService;
     private readonly ImpostazioniService _impostazioni;
     private readonly DialogService _dialogs;
+    private readonly FatturaService _fatture;
 
     public MainViewModel(IServiceProvider services, UpdateService updates, AziendaService aziendaService,
-        ImpostazioniService impostazioni, DialogService dialogs)
+        ImpostazioniService impostazioni, DialogService dialogs, FatturaService fatture)
     {
+        _fatture = fatture;
         _updates = updates;
         _aziendaService = aziendaService;
         _impostazioni = impostazioni;
@@ -141,10 +143,31 @@ public partial class MainViewModel : ObservableObject, INavigationService
         }
     }
 
+    // Le fatture il cui cedente ha la P.IVA dell'azienda sono «emesse» e non costi: si allineano ai dati azienda all'avvio e quando cambiano
+    // (la P.IVA si può inserire dopo aver importato le fatture).
+    private async Task RiclassificaEmesseAsync()
+    {
+        try
+        {
+            var cambiate = await _fatture.RiclassificaEmesseAsync();
+            if (cambiate > 0)
+            {
+                AppLog.Trace($"EMESSE: {cambiate} fatture riclassificate in base alla P.IVA dell'azienda");
+                // La pagina aperta (se è l'elenco fatture) si aggiorna da sola quando ci si torna; qui basta rinfrescare quella corrente.
+                if (CurrentPage is IReloadable reloadable) await reloadable.ReloadAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Riclassificazione delle fatture emesse fallita", ex);
+        }
+    }
+
     public async Task OnWindowLoadedAsync()
     {
-        _aziendaService.Cambiata += (_, _) => _ = RicaricaAziendaAsync();
+        _aziendaService.Cambiata += (_, _) => { _ = RicaricaAziendaAsync(); _ = RiclassificaEmesseAsync(); };
         await RicaricaAziendaAsync();
+        await RiclassificaEmesseAsync();
         await ChiediAziendaSeMancaAsync();
         await _updates.CheckAsync(interactive: false);
     }

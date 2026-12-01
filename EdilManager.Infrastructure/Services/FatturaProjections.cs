@@ -21,5 +21,6 @@ public static class FatturaProjections
         FornitoreId = f.FornitoreId,
         Fornitore = f.Fornitore.Denominazione,
         Cantiere = f.Cantiere != null ? f.Cantiere.Nome : null,
+        Cliente = f.Cliente,
     };
 }

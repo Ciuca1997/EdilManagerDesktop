@@ -29,7 +29,14 @@
                     <ColumnDefinition Width="1*" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Margin="0,0,16,0">
+                <!-- Fattura emessa dall'azienda: qui c'è il cliente al posto del fornitore -->
+                <StackPanel Margin="0,0,16,0" Visibility="{Binding IsEmessa, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="CLIENTE" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding Cliente}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap" />
+                    <TextBlock Text="Fattura emessa dall'azienda" Margin="0,4,0,0" Foreground="{StaticResource MutedBrush}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,0,16,0" Visibility="{Binding IsRicevuta, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="FORNITORE" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
                     <TextBlock FontSize="16" FontWeight="Bold" TextWrapping="Wrap">
                         <Hyperlink Command="{Binding OpenFornitoreCommand}" ToolTip="Apri il fornitore">
@@ -79,6 +86,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                         <Button Content="Assegna cantiere…" Margin="0,6,0,0" HorizontalAlignment="Left"
+                                Visibility="{Binding IsRicevuta, Converter={StaticResource BoolToVis}}"
                                 Style="{StaticResource MaterialDesignOutlinedButton}"
                                 Command="{Binding AssegnaCantiereCommand}" />
                     </StackPanel>

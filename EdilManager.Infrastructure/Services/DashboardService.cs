@@ -22,7 +22,9 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
         await using var db = await factory.CreateDbContextAsync(ct);
 
         // SQLite non sa sommare i decimal: si leggono i valori e si sommano in memoria.
+        // Solo le fatture ricevute: quelle emesse dall'azienda non sono un costo né un debito.
         var fatture = await db.Fatture
+            .Where(f => !f.Emessa)
             .Select(f => new { f.TipoDocumento, f.TotaleDocumento, f.Stato, f.DataScadenzaPagamento, f.DataDocumento })
             .ToListAsync(ct);
         var oreMese = await db.Presenze

@@ -87,7 +87,8 @@ public partial class App : Application
         sc.AddTransient<FattureViewModel>();
         sc.AddTransient<PresenzeViewModel>();
         sc.AddTransient<FornitoriViewModel>();
-        sc.AddTransient<ScartiViewModel>();        sc.AddTransient<ImpostazioniViewModel>();
+        sc.AddTransient<ScartiViewModel>();
+        sc.AddTransient<EmesseViewModel>();        sc.AddTransient<ImpostazioniViewModel>();
         sc.AddTransient<CantieriViewModel>();
         sc.AddSingleton<MainWindow>();
 

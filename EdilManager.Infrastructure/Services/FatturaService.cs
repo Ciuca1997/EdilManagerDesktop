@@ -10,13 +10,55 @@ namespace EdilManager.Infrastructure.Services;
 
 public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, ArchivioFatture archivio, ScartiService scarti)
 {
+    // Le fatture RICEVUTE (costi). Quelle emesse dall'azienda hanno una pagina a parte: GetEmesseAsync.
     public async Task<List<FatturaListDto>> GetAllAsync(CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         return await db.Fatture
+            .Where(f => !f.Emessa)
             .OrderByDescending(f => f.DataDocumento).ThenByDescending(f => f.Id)
             .Select(FatturaProjections.ToListDto)
             .ToListAsync(ct);
+    }
+
+    // Le fatture emesse dall'azienda (il cedente ha la P.IVA dell'azienda), con il cliente.
+    public async Task<List<FatturaListDto>> GetEmesseAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Fatture
+            .Where(f => f.Emessa)
+            .OrderByDescending(f => f.DataDocumento).ThenByDescending(f => f.Id)
+            .Select(FatturaProjections.ToListDto)
+            .ToListAsync(ct);
+    }
+
+    public async Task<int> ContaEmesseAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        return await db.Fatture.CountAsync(f => f.Emessa, ct);
+    }
+
+    // Allinea le fatture già nel database ai dati dell'azienda: emessa = il cedente ha la P.IVA dell'azienda. Serve all'avvio e quando
+    // i dati azienda cambiano (la P.IVA si può inserire dopo aver importato). Senza una P.IVA valida non cambia niente.
+    // Restituisce quante fatture sono cambiate. Il cliente delle emesse già importate si completa reimportando il file.
+    public async Task<int> RiclassificaEmesseAsync(CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var azienda = await db.Aziende.Select(a => a.PartitaIva).FirstOrDefaultAsync(ct);
+        if (!PecImportService.PartiteIvaUguali(azienda, azienda)) return 0; // P.IVA assente o non di 11 cifre
+
+        var fatture = await db.Fatture.Include(f => f.Fornitore).ToListAsync(ct);
+        var cambiate = 0;
+        foreach (var f in fatture)
+        {
+            var emessa = PecImportService.PartiteIvaUguali(azienda, f.Fornitore.PartitaIva);
+            if (f.Emessa == emessa) continue;
+            f.Emessa = emessa;
+            if (!emessa) f.Cliente = null;
+            cambiate++;
+        }
+        if (cambiate > 0) await db.SaveChangesAsync(ct);
+        return cambiate;
     }
 
     // Il fornitore è senza elenco fatture (Fatture resta vuoto).
@@ -39,6 +81,8 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
                 Stato = f.Stato,
                 DataPagamento = f.DataPagamento,
                 ImportoPagamento = f.ImportoPagamento,
+                Emessa = f.Emessa,
+                Cliente = f.Cliente,
                 Fornitore = new FornitoreDetailDto
                 {
                     Id = f.Fornitore.Id,
@@ -193,6 +237,7 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
             EsitoImport esito;
             string? motivo = null;
             var importabile = false;
+            var emessa = false;
             Exception? eccezione = null;
             RisultatoArchivio? copia = null;
             NuovoCantiere? nuovoCantiere = null;
@@ -224,6 +269,7 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
                         {
                             salvata = await Importa(true);
                         }
+                        emessa = salvata.Emessa;
                         // Anche per le fatture già presenti: si copia ciò che manca nell'archivio. Una copia fallita
                         // non invalida l'import (la fattura è già nel database).
                         var nuovo = salvata is { CantiereCreato: true, CantiereId: { } cid, Cantiere: { } cup }
@@ -261,7 +307,10 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
 
             switch (esito)
             {
-                case EsitoImport.Importata: risultato.Importate++; break;
+                case EsitoImport.Importata:
+                    risultato.Importate++;
+                    if (emessa) risultato.Emesse++;
+                    break;
                 case EsitoImport.Duplicata: risultato.Duplicate++; break;
                 case EsitoImport.Scartata: risultato.Scartati.Add(new FileScartato(nome, motivo!)); break;
                 default: risultato.Errori.Add(new FileScartato(nome, motivo!)); break;

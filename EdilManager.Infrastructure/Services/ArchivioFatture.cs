@@ -13,6 +13,7 @@ public class ArchivioFatture(ImpostazioniService impostazioni)
 {
     public const string CartellaFornitori = "fornitori";
     public const string CartellaCantieri = "cantieri";
+    public const string CartellaEmesse = "emesse";
     private const int LunghezzaMassimaNome = 80;
 
     private static readonly char[] CaratteriNonValidi = Path.GetInvalidFileNameChars();
@@ -36,9 +37,10 @@ public class ArchivioFatture(ImpostazioniService impostazioni)
             var nomeFile = NomeFile(fattura, Path.GetExtension(origine));
             var destinazioni = new List<string>
             {
-                Path.Combine(radice, CartellaFornitori, NomeCartella(fattura.Fornitore), nomeFile),
+                // Le emesse dall'azienda vanno in «emesse\<cliente>», non tra i fornitori.
+                Path.Combine(radice, fattura.Emessa ? CartellaEmesse : CartellaFornitori, NomeCartella(Soggetto(fattura)), nomeFile),
             };
-            if (!string.IsNullOrWhiteSpace(fattura.Cantiere))
+            if (!fattura.Emessa && !string.IsNullOrWhiteSpace(fattura.Cantiere))
                 destinazioni.Add(Path.Combine(radice, CartellaCantieri, NomeCartella(fattura.Cantiere), nomeFile));
 
             var copiate = new List<string>();
@@ -189,12 +191,13 @@ public class ArchivioFatture(ImpostazioniService impostazioni)
 
     // File della fattura nella cartella del fornitore (PDF prima dell'XML, perché è il più leggibile). Vuoto se l'archivio
     // è spento o la fattura non è stata archiviata.
-    public IReadOnlyList<string> TrovaFile(string fornitore, string numero, DateOnly data)
+    // Per una fattura emessa dall'azienda `fornitore` è il nome del cliente e si cerca in «emesse».
+    public IReadOnlyList<string> TrovaFile(string fornitore, string numero, DateOnly data, bool emessa = false)
     {
         if (Radice is not { } radice) return [];
         try
         {
-            var cartella = Path.Combine(radice, CartellaFornitori, NomeCartella(fornitore));
+            var cartella = Path.Combine(radice, emessa ? CartellaEmesse : CartellaFornitori, NomeCartella(fornitore));
             if (!Directory.Exists(cartella)) return [];
             var nomeBase = Path.GetFileNameWithoutExtension(
                 NomeFile(new EsitoSalvataggio(false, fornitore, null, numero, data), ".xml"));
@@ -209,9 +212,13 @@ public class ArchivioFatture(ImpostazioniService impostazioni)
         }
     }
 
-    // "2024-08-09 Edilcentro Marziali S.r.l - 2089.pdf"
+    // "2024-08-09 Edilcentro Marziali S.r.l - 2089.pdf"; per le fatture emesse dall'azienda c'è il cliente al posto del fornitore.
     public static string NomeFile(EsitoSalvataggio fattura, string estensione) =>
-        $"{fattura.Data:yyyy-MM-dd} {Pulisci(fattura.Fornitore)} - {Pulisci(fattura.Numero)}{estensione.ToLowerInvariant()}";
+        $"{fattura.Data:yyyy-MM-dd} {Pulisci(Soggetto(fattura))} - {Pulisci(fattura.Numero)}{estensione.ToLowerInvariant()}";
+
+    // Con chi ha a che fare la fattura: il fornitore, o il cliente se l'ha emessa l'azienda.
+    private static string Soggetto(EsitoSalvataggio fattura) =>
+        !fattura.Emessa ? fattura.Fornitore : string.IsNullOrWhiteSpace(fattura.Cliente) ? "Senza cliente" : fattura.Cliente;
 
     public static string NomeCartella(string nome) => Pulisci(nome);
 

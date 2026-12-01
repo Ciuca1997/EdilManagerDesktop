@@ -157,6 +157,15 @@ Come funziona l'interfaccia:
   Elimina (conferma; cancella solo la copia); in alto «Svuota» e «Apri cartella». File cancellati a mano dalla cartella spariscono dall'elenco.
   Per i file scartati solo per un CUP scritto male compare anche «Importa comunque» (icona arancione, `Scarto.Importabile`): vedi «CUP scritto male» sopra.
   Il riepilogo dell'importazione rimanda a questa pagina. Provato sul percorso vero dell'import (cartella mista in database temporaneo) e pilotando l'app con UI Automation.
+- **Fatture emesse** (pagina «Emesse», pulsante «Emesse (n)» nella riga del filtro di Fatture, che compare solo se ce ne sono; `EmesseViewModel`/`EmesseView`, sola visualizzazione):
+  una fattura è **emessa** dall'azienda se la P.IVA del cedente è quella dei dati azienda (`Fattura.Emessa`, `Fattura.Cliente`; migrazione `FattureEmesse`; confronto sulle sole
+  cifre, `PecImportService.PartiteIvaUguali`; senza P.IVA azienda compilata non si riconosce nulla e tutto resta come prima). Il **cliente** è il «Cessionario/committente» del
+  documento (PDF e XML), salvato solo per le emesse. Sono ricavi, non costi, quindi **restano fuori da** elenco fatture (ricevute), Dashboard, fornitori (l'azienda non compare tra
+  i fornitori), totali e conteggi dei cantieri, esportazione fatture. Hanno comunque il cantiere del loro CUP (sono ricavi di quel cantiere, utile per confronti futuri) ma non
+  stanno nella sua cartella in archivio: l'archivio le mette in `emesse\<cliente>\<data> <cliente> - <numero>` (`ArchivioFatture.CartellaEmesse`, `TrovaFile(..., emessa)`).
+  Il dettaglio mostra «CLIENTE» al posto del fornitore, senza stato di pagamento né «Assegna cantiere». Il riepilogo dell'importazione dice quante emesse ci sono.
+  **Riclassificazione** (`FatturaService.RiclassificaEmesseAsync`, da `MainViewModel` all'avvio e quando i dati azienda cambiano): allinea le fatture già nel database alla P.IVA
+  dell'azienda (anche all'indietro se la P.IVA cambia). Il cliente delle emesse già importate si completa **reimportando** il file (una fattura già presente non cambia, tranne questo).
 - **Cantieri:** elenco con CUP e numero di fatture, ricerca per CUP o nome, rinomina (matita). Si creano da soli importando fatture con un CUP.
   **Nome dei nuovi cantieri:** un CUP mai visto crea un cantiere che si chiama come il CUP; a fine importazione (`FattureViewModel.NominaNuoviCantieriAsync`)
   compare un dialogo per ognuno (`NuovoCantiereViewModel`) con la fattura in cui è stato trovato (fornitore, numero, data, totale, prima riga) e il campo
@@ -269,18 +278,20 @@ un'app installata che si è aggiornata alla Release successiva (v1.1.0): il flus
 2. *Importazione vera* in un database temporaneo con archivio attivo: 611 fatture distinte (10 doppioni), 119 fornitori, 13 cantieri, 4.516 righe, 10 scarti; ogni
    fattura nel DB uguale campo per campo a quella letta; archivio 611 + 344 file; reimportazione = nessuna modifica; totali per fornitore, per cantiere, elenco e
    Dashboard coerenti (le note di credito sottraggono ovunque).
-3. *Schermate vere* pilotate con UI Automation sul database importato: Fatture «611 fatture · totale 2.245.485,01 €», «Scarti (10)», 119 fornitori, 13 cantieri.
+3. *Schermate vere* pilotate con UI Automation sul database importato (con i dati azienda): Fatture «599 fatture · totale 1.590.335,65 €», «Emesse (12)», «Scarti (10)»,
+   pagina Emesse «12 fatture emesse · totale 655.149,36 €», dettaglio di una emessa («CLIENTE»), 118 fornitori, 13 cantieri. Il doppio clic su una riga si prova con `mouse_event` (UIA non lo offre).
+4. *Riclassificazione*: fatture importate senza dati azienda → inserita la P.IVA → diventano emesse → la reimportazione completa il cliente → se la P.IVA cambia tornano ricevute.
 Trovati e corretti con questa verifica: archivio con file `(2)` per lo stesso PDF riscaricato; totale della Dashboard che sommava le note di credito invece di sottrarle;
 copie negli Scarti «sola lettura» (i PDF scaricati lo sono, e `File.Copy` copia l'attributo): `ScartiService` lo toglie, altrimenti «Elimina» e «Svuota» fallivano.
 Nei test su cartelle copiate dall'app ricordarsi che `rm -rf` fallisce sui file di sola lettura: prima `Attributes = Normal` (PowerShell).
+
+Le 12 fatture della cartella «EDILIZIA MATENANA DI CIUCALONI FRANCO» (2023) sono *emesse* dall'azienda (cedente = P.IVA dell'azienda, cliente un privato): vedi «Fatture emesse» sopra.
+Con i dati azienda compilati: 599 fatture ricevute (1.590.335,65 €) + 12 emesse (655.149,36 €), 118 fornitori, 13 cantieri; Dashboard, elenco, fornitori e cantieri contano solo le ricevute.
 
 ## Idee per i prossimi passi
 
 - Un progetto di test (xUnit) con i controlli fatti a mano sui servizi.
 - Schermata per l'import da PEC.
-- **Fatture emesse dall'azienda finite tra quelle dei fornitori:** nelle 631 fatture reali, 12 (cartella «EDILIZIA MATENANA DI CIUCALONI FRANCO», 2023) hanno come cedente la
-  P.IVA dell'azienda stessa (01715710446) e come cliente un privato: sono fatture *attive*. Oggi entrano come fatture di un «fornitore» che è l'azienda e falsano totali e
-  «Da pagare». Da decidere con l'utente: scartarle (con motivo) quando la P.IVA del cedente è quella dell'azienda in `AziendaService`, oppure importarle in un'area a parte.
 - Controllo all'importazione delle fatture intestate a un'altra azienda, ora che la P.IVA dell'azienda è nota (come avviso, non come blocco, per non rifiutare tutto se la P.IVA è scritta male); aiuterebbe anche a distinguere fornitore e cliente nei PDF non standard.
 - Un progetto di test automatici per il parser PDF: i controlli sulle 631 fatture reali (testata, righe, CUP) oggi si fanno con programmi usa e getta fuori dal repo,
   e un cambio al parser delle righe si verifica solo rifacendoli girare a mano.

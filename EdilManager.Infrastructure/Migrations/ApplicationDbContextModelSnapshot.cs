@@ -152,6 +152,9 @@ namespace EdilManager.Infrastructure.Migrations
                     b.Property<int?>("CantiereId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Cliente")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly>("DataDocumento")
                         .HasColumnType("TEXT");
 
@@ -160,6 +163,9 @@ namespace EdilManager.Infrastructure.Migrations
 
                     b.Property<DateOnly?>("DataScadenzaPagamento")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Emessa")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("FornitoreId")
                         .HasColumnType("INTEGER");

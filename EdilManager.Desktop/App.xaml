@@ -139,6 +139,9 @@
             <DataTemplate DataType="{x:Type vm:ScartiViewModel}">
                 <views:ScartiView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:EmesseViewModel}">
+                <views:EmesseView />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:FornitoreDetailViewModel}">
                 <views:FornitoreDetailView />
             </DataTemplate>

@@ -121,19 +121,36 @@ public class PecImportService
         await _db.SaveChangesAsync(ct);
         fattura.FornitoreId = fornitoreSalvato.Id;
 
+        // Fattura EMESSA dall'azienda: il cedente ha la P.IVA dell'azienda (se i dati azienda sono compilati).
+        var emessa = await EmessaAsync(fornitore.PartitaIva, ct);
+
         // Evita duplicati (stesso fornitore + numero + data). Una fattura già presente resta com'è, anche nel cantiere
         // (può essere stato cambiato a mano): per l'archivio valgono i dati salvati, non quelli del file.
+        // Unica eccezione: la classificazione «emessa» e il cliente, che si completano se prima mancavano.
         var esistente = await _db.Fatture
-            .Where(f => f.FornitoreId == fattura.FornitoreId &&
-                        f.NumeroDocumento == fattura.NumeroDocumento &&
-                        f.DataDocumento == fattura.DataDocumento)
-            .Select(f => new { f.CantiereId, Cantiere = f.Cantiere != null ? f.Cantiere.Nome : null, f.TotaleDocumento })
-            .FirstOrDefaultAsync(ct);
+            .Include(f => f.Cantiere)
+            .FirstOrDefaultAsync(f => f.FornitoreId == fattura.FornitoreId &&
+                                      f.NumeroDocumento == fattura.NumeroDocumento &&
+                                      f.DataDocumento == fattura.DataDocumento, ct);
         if (esistente is not null)
-            return new EsitoSalvataggio(false, fornitoreSalvato.Denominazione, esistente.Cantiere,
-                fattura.NumeroDocumento, fattura.DataDocumento, esistente.CantiereId, false, esistente.TotaleDocumento, null);
+        {
+            var modificata = false;
+            if (emessa && !esistente.Emessa) (esistente.Emessa, modificata) = (true, true);
+            if (esistente.Emessa && esistente.Cliente is null && fattura.Cliente is not null)
+                (esistente.Cliente, modificata) = (fattura.Cliente, true);
+            if (modificata) await _db.SaveChangesAsync(ct);
 
-        // Associa cantiere per CUP se presente
+            return new EsitoSalvataggio(false, fornitoreSalvato.Denominazione, esistente.Cantiere?.Nome,
+                fattura.NumeroDocumento, fattura.DataDocumento, esistente.CantiereId, false, esistente.TotaleDocumento, null,
+                esistente.Emessa, esistente.Cliente);
+        }
+
+        // Il cliente si tiene solo per le emesse (nelle altre il cliente è l'azienda stessa).
+        fattura.Emessa = emessa;
+        if (!emessa) fattura.Cliente = null;
+
+        // Associa cantiere per CUP se presente. Vale anche per le emesse (sono ricavi di quel cantiere): restano però fuori dai suoi
+        // totali, che sono costi, e dalla sua cartella in archivio.
         string? nomeCantiere = null;
         int? cantiereId = null;
         var cantiereCreato = false;
@@ -158,6 +175,23 @@ public class PecImportService
         // Nomi dal database (non dal file): il fornitore può essere stato rinominato.
         return new EsitoSalvataggio(true, fornitoreSalvato.Denominazione, nomeCantiere,
             fattura.NumeroDocumento, fattura.DataDocumento, cantiereId, cantiereCreato, fattura.TotaleDocumento,
-            fattura.Righe.Select(r => r.Descrizione).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)));
+            fattura.Righe.Select(r => r.Descrizione).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)),
+            emessa, fattura.Cliente);
     }
+
+    // True se la P.IVA è quella dell'azienda (dati azienda compilati): le fatture di questo cedente sono emesse da noi.
+    private async Task<bool> EmessaAsync(string pivaCedente, CancellationToken ct)
+    {
+        var azienda = await _db.Aziende.Select(a => a.PartitaIva).FirstOrDefaultAsync(ct);
+        return PartiteIvaUguali(azienda, pivaCedente);
+    }
+
+    // Confronta solo le cifre (senza prefisso IT, spazi o trattini); servono 11 cifre da entrambe le parti.
+    internal static bool PartiteIvaUguali(string? a, string? b)
+    {
+        var ca = SoloCifre(a);
+        return ca.Length == 11 && ca == SoloCifre(b);
+    }
+
+    private static string SoloCifre(string? valore) => new((valore ?? string.Empty).Where(char.IsDigit).ToArray());
 }

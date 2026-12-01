@@ -85,7 +85,6 @@ public partial class FatturaDetailViewModel : ObservableObject
     {
         _archivio = archivio;
         _dialog = dialog;
-        _denominazioneFornitore = fattura.Fornitore.Denominazione;
         _numeroDocumento = fattura.NumeroDocumento;
         _dataDocumento = fattura.DataDocumento;
         _cantieriFatture = cantieriFatture;
@@ -120,13 +119,23 @@ public partial class FatturaDetailViewModel : ObservableObject
         Righe = fattura.Righe.Select(r => new RigaFatturaRow(r)).ToList();
 
         _isNotaCredito = Documenti.IsNotaCredito(fattura.TipoDocumento);
+        IsEmessa = fattura.Emessa;
+        Cliente = string.IsNullOrWhiteSpace(fattura.Cliente) ? "(cliente non indicato)" : fattura.Cliente;
+        _nomeSoggettoArchivio = !fattura.Emessa ? fattura.Fornitore.Denominazione
+            : string.IsNullOrWhiteSpace(fattura.Cliente) ? "Senza cliente" : fattura.Cliente;
         AggiornaStato(fattura);
     }
 
     private readonly bool _isNotaCredito;
 
-    // Le note di credito non si pagano: niente stato e niente pulsanti.
-    public bool HasStato => !_isNotaCredito;
+    // Fattura emessa dall'azienda: si mostra il cliente al posto del fornitore e non ci sono cantiere né stato di pagamento.
+    public bool IsEmessa { get; }
+    public bool IsRicevuta => !IsEmessa;
+    public string Cliente { get; }
+    private readonly string _nomeSoggettoArchivio;
+
+    // Le note di credito non si pagano: niente stato e niente pulsanti. Le emesse sono ricavi: nemmeno.
+    public bool HasStato => !_isNotaCredito && !IsEmessa;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSegnaPagata), nameof(CanSegnaContestata))]
@@ -231,7 +240,6 @@ public partial class FatturaDetailViewModel : ObservableObject
 
     private readonly ArchivioFatture _archivio;
     private readonly DialogService _dialog;
-    private readonly string _denominazioneFornitore;
     private readonly string _numeroDocumento;
     private readonly DateOnly _dataDocumento;
 
@@ -246,7 +254,8 @@ public partial class FatturaDetailViewModel : ObservableObject
             return;
         }
 
-        var file = _archivio.TrovaFile(_denominazioneFornitore, _numeroDocumento, _dataDocumento);
+        // Le emesse sono archiviate in «emesse\<cliente>».
+        var file = _archivio.TrovaFile(_nomeSoggettoArchivio, _numeroDocumento, _dataDocumento, IsEmessa);
         if (file.Count == 0)
         {
             await _dialog.MessageAsync("File non trovato",

@@ -38,7 +38,7 @@ public class EsportaFattureService(IDbContextFactory<ApplicationDbContext> facto
     public async Task<(List<int> Anni, int Predefinito)> GetAnniAsync(CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        var conFatture = (await db.Fatture.Select(f => f.DataDocumento).ToListAsync(ct)).Select(d => d.Year).Distinct().ToList();
+        var conFatture = (await db.Fatture.Where(f => !f.Emessa).Select(f => f.DataDocumento).ToListAsync(ct)).Select(d => d.Year).Distinct().ToList();
         var anni = conFatture.Append(DateTime.Today.Year).Distinct().OrderByDescending(a => a).ToList();
         return (anni, conFatture.Count > 0 ? conFatture.Max() : DateTime.Today.Year);
     }
@@ -52,7 +52,7 @@ public class EsportaFattureService(IDbContextFactory<ApplicationDbContext> facto
         await using (var db = await factory.CreateDbContextAsync(ct))
         {
             righe = await db.Fatture
-                .Where(f => f.DataDocumento >= da && f.DataDocumento <= a)
+                .Where(f => f.DataDocumento >= da && f.DataDocumento <= a && !f.Emessa)
                 .OrderBy(f => f.DataDocumento).ThenBy(f => f.Id)
                 .Select(f => new Riga(f.Id, f.DataDocumento, f.NumeroDocumento, f.TipoDocumento, f.TotaleImponibile,
                     f.TotaleImposta, f.TotaleDocumento, f.DataScadenzaPagamento, f.Stato, f.DataPagamento,

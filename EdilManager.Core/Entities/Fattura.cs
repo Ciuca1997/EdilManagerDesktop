@@ -17,6 +17,11 @@ public class Fattura
     public StatoPagamento Stato { get; set; }
     public DateOnly? DataPagamento { get; set; }
 
+    // Fattura EMESSA dall'azienda (il cedente ha la P.IVA dell'azienda): non è un costo, quindi sta in una pagina a parte e non
+    // entra nei totali di dashboard, fornitori e cantieri. Cliente = chi l'ha ricevuta (solo per le emesse).
+    public bool Emessa { get; set; }
+    public string? Cliente { get; set; }
+
     public int FornitoreId { get; set; }
     public Fornitore Fornitore { get; set; } = null!;
 

@@ -19,7 +19,7 @@ public class CantiereService(IDbContextFactory<ApplicationDbContext> factory, Ar
                 CUP = c.CUP,
                 Nome = c.Nome,
                 Interno = c.Interno,
-                FattureCount = c.Fatture.Count,
+                FattureCount = c.Fatture.Count(f => !f.Emessa),
             })
             .ToListAsync(ct);
     }
@@ -34,7 +34,7 @@ public class CantiereService(IDbContextFactory<ApplicationDbContext> factory, Ar
         if (cantiere is null) return null;
 
         var fatture = await db.Fatture
-            .Where(f => f.CantiereId == id)
+            .Where(f => f.CantiereId == id && !f.Emessa)
             .OrderByDescending(f => f.DataDocumento).ThenByDescending(f => f.Id)
             .Select(FatturaProjections.ToListDto)
             .ToListAsync(ct);

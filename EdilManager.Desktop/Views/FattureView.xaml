@@ -45,6 +45,16 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <TextBlock Text="{Binding RiepilogoElenco}" VerticalAlignment="Center" Margin="0,0,16,0"
                            Foreground="{StaticResource MutedBrush}" />
+                <!-- Fatture emesse dall'azienda stessa (non sono costi): in una pagina a parte. Il pulsante c'è solo se ce ne sono. -->
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0"
+                        Command="{Binding ApriEmesseCommand}"
+                        Visibility="{Binding HaEmesse, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Fatture emesse dall'azienda (il cedente ha la P.IVA dell'azienda): non sono costi, quindi sono qui a parte">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="FileSendOutline" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding EmesseTesto}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <!-- File che l'importazione ha scartato: si vedono (con il motivo) in una pagina a parte. Arancione se ce ne sono. -->
                 <Button Command="{Binding ApriScartiCommand}"
                         ToolTip="File che l'importazione non ha potuto leggere, con il motivo">

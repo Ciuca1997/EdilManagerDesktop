@@ -39,6 +39,13 @@ public static class FatturaPaParser
             Email = Desc(cedente, "Email")?.Value,
         };
 
+        // Il cliente: serve per le fatture emesse dall'azienda (cedente = azienda).
+        var cessionario = Desc(root, "CessionarioCommittente");
+        var anagCliente = Desc(cessionario, "Anagrafica");
+        var cliente = Desc(anagCliente, "Denominazione")?.Value is { Length: > 0 } den
+            ? den
+            : $"{Desc(anagCliente, "Nome")?.Value} {Desc(anagCliente, "Cognome")?.Value}".Trim();
+
         var datiGenerali = Desc(root, "DatiGenerali")!;
         var datiGeneraliDoc = Desc(datiGenerali, "DatiGeneraliDocumento")!;
 
@@ -87,6 +94,7 @@ public static class FatturaPaParser
             NumeroDocumento = numero,
             DataDocumento = dataDoc,
             TipoDocumento = tipoDoc,
+            Cliente = cliente.Length > 0 ? cliente : null,
             TotaleImponibile = imponibile,
             TotaleImposta = imposta,
             TotaleDocumento = imponibile + imposta,

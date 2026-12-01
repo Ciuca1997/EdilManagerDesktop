@@ -16,6 +16,8 @@ public class FatturaListDto
     public int FornitoreId { get; set; }
     public string Fornitore { get; set; } = string.Empty;
     public string? Cantiere { get; set; }
+    // Solo per le fatture emesse dall'azienda.
+    public string? Cliente { get; set; }
 }
 
 public class FatturaDetailDto
@@ -32,6 +34,8 @@ public class FatturaDetailDto
     public StatoPagamento Stato { get; set; }
     public DateOnly? DataPagamento { get; set; }
     public decimal? ImportoPagamento { get; set; }
+    public bool Emessa { get; set; }
+    public string? Cliente { get; set; }
     public FornitoreDetailDto Fornitore { get; set; } = null!;
     public CantiereListDto? Cantiere { get; set; }
     public IEnumerable<RigaFatturaDto> Righe { get; set; } = [];
@@ -60,8 +64,10 @@ public record ImportCartellaProgress(
 
 // Fattura salvata (o già presente) con fornitore e cantiere come stanno nel database: servono per archiviare il file.
 // CantiereCreato = true se il CUP della fattura ha fatto nascere un cantiere nuovo (con il CUP come nome provvisorio).
+// Emessa/Cliente: la fattura è stata emessa dall'azienda; l'archivio la mette in «emesse\<cliente>» e non nelle cartelle dei fornitori.
 public record EsitoSalvataggio(bool Nuova, string Fornitore, string? Cantiere, string Numero, DateOnly Data,
-    int? CantiereId = null, bool CantiereCreato = false, decimal Totale = 0, string? Descrizione = null);
+    int? CantiereId = null, bool CantiereCreato = false, decimal Totale = 0, string? Descrizione = null,
+    bool Emessa = false, string? Cliente = null);
 
 // Cantiere creato da un import, in attesa che l'utente gli dia un nome; la fattura è quella in cui è stato trovato il CUP.
 public record NuovoCantiere(int Id, string Cup, string Fornitore, string Numero, DateOnly Data, decimal Totale, string? Descrizione);
@@ -81,6 +87,8 @@ public class ImportCartellaResult
     // Cantieri nati da CUP nuovi in questo import (il nome è ancora il CUP).
     public List<NuovoCantiere> NuoviCantieri { get; } = [];
     public int Importate { get; set; }
+    // Tra le importate, quelle emesse dall'azienda stessa (vanno nella pagina «Emesse», non tra le ricevute).
+    public int Emesse { get; set; }
     public int Duplicate { get; set; }
     // File che non sono fatture valide (altri XML/PDF, importi incoerenti, scansioni...).
     public List<FileScartato> Scartati { get; } = [];

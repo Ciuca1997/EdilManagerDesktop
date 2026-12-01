@@ -89,6 +89,17 @@ public partial class FattureViewModel : ObservableObject, IReloadable
     [RelayCommand]
     private void ApriScarti() => _nav.Push(_services.GetRequiredService<ScartiViewModel>());
 
+    // Fatture emesse dall'azienda stessa: non sono nell'elenco (non sono costi), ma in una pagina a parte. Il pulsante c'è solo se ce ne sono.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmesseTesto), nameof(HaEmesse))]
+    private int _emesseConteggio;
+
+    public string EmesseTesto => $"Emesse ({EmesseConteggio})";
+    public bool HaEmesse => EmesseConteggio > 0;
+
+    [RelayCommand]
+    private void ApriEmesse() => _nav.Push(_services.GetRequiredService<EmesseViewModel>());
+
     // «Da pagare» comprende le scadute (che sono da pagare con la scadenza passata).
     public IReadOnlyList<FiltroStato> Filtri { get; } =
     [
@@ -205,6 +216,7 @@ public partial class FattureViewModel : ObservableObject, IReloadable
             _tutte = await _service.GetAllAsync();
             Applica();
             ScartiConteggio = await Task.Run(_scarti.Conteggio);
+            EmesseConteggio = await _service.ContaEmesseAsync();
         }
         catch (Exception ex)
         {
@@ -418,8 +430,10 @@ public partial class FattureViewModel : ObservableObject, IReloadable
             testo.AppendLine($"Operazione annullata dopo {r.Elaborati} file su {r.Totale}.").AppendLine();
         else
             testo.AppendLine($"File XML/PDF trovati: {r.Totale}");
-        testo.AppendLine($"Fatture importate: {r.Importate}")
-            .AppendLine($"Già presenti: {r.Duplicate}")
+        testo.AppendLine($"Fatture importate: {r.Importate}");
+        if (r.Emesse > 0)
+            testo.AppendLine($"   di cui emesse dall'azienda: {r.Emesse} (le trovi nella pagina «Emesse»)");
+        testo.AppendLine($"Già presenti: {r.Duplicate}")
             .AppendLine($"Scartati perché non sono fatture valide: {r.Scartati.Count}")
             .Append($"Errori: {r.Errori.Count}");
 

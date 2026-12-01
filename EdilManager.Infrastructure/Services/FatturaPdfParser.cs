@@ -111,6 +111,13 @@ public static class FatturaPdfParser
                             ?? Campo(cedente, "Cognome nome")
                             ?? $"{Campo(cedente, "Nome")} {Campo(cedente, "Cognome")}".Trim();
 
+        // Il cliente (cessionario/committente): serve per le fatture emesse dall'azienda, dove il cedente è l'azienda stessa.
+        var cessionario = Blocco(piatto, "Cessionario/committente", "Tipologia documento", "Terzo Intermediario", "Rappresentante fiscale",
+            "Cedente/prestatore");
+        var cliente = Campo(cessionario, "Denominazione") ?? Campo(cessionario, "Cognome nome")
+                      ?? $"{Campo(cessionario, "Nome")} {Campo(cessionario, "Cognome")}".Trim();
+        if (cliente.Length is 0 or > 150) cliente = null;
+
         var intestazione = IntestazioneDocumento.Match(piatto);
         var numero = intestazione.Success ? intestazione.Groups[2].Value : null;
         var data = intestazione.Success ? ParseData(intestazione.Groups[3].Value) : null;
@@ -139,6 +146,7 @@ public static class FatturaPdfParser
             NumeroDocumento = numero!,
             DataDocumento = data!.Value,
             TipoDocumento = intestazione!.Groups[1].Value.ToUpperInvariant(),
+            Cliente = cliente,
             TotaleImponibile = riepilogo!.Value.imponibile,
             TotaleImposta = riepilogo.Value.imposta,
             TotaleDocumento = totale!.Value,

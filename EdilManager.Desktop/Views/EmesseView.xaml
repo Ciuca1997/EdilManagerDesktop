@@ -1,0 +1,72 @@
+<UserControl x:Class="EdilManager.Desktop.Views.EmesseView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="16,12,24,12">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource MaterialDesignIconButton}" ToolTip="Indietro"
+                        Command="{Binding GoBackCommand}">
+                    <materialDesign:PackIcon Kind="ArrowLeft" />
+                </Button>
+                <TextBlock Text="Fatture emesse" Style="{StaticResource PageTitle}" Margin="8,0,0,0" />
+            </StackPanel>
+        </Grid>
+        <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource DividerBrush}" />
+
+        <Grid DockPanel.Dock="Top" Margin="24,12,24,0">
+            <TextBlock Text="Fatture emesse dall'azienda (il cedente ha la P.IVA dell'azienda). Non sono costi: restano fuori dai totali di dashboard, fornitori e cantieri."
+                       VerticalAlignment="Center" HorizontalAlignment="Left" FontSize="12" TextWrapping="Wrap" MaxWidth="560"
+                       Foreground="{StaticResource MutedBrush}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding RiepilogoElenco}" VerticalAlignment="Center" Margin="0,0,16,0"
+                           Foreground="{StaticResource MutedBrush}" />
+                <TextBox Width="240" materialDesign:HintAssist.Hint="Cerca per cliente o numero"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Margin="24,8,24,16">
+            <ProgressBar IsIndeterminate="True" Style="{StaticResource MaterialDesignCircularProgressBar}"
+                         Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+            <TextBlock Text="{Binding ErrorMessage, StringFormat=Errore: {0}}" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" TextWrapping="Wrap"
+                       Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+
+            <TextBlock Text="Nessuna fattura emessa." HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{StaticResource MutedBrush}"
+                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+
+            <TextBlock Text="Nessuna fattura corrisponde alla ricerca." HorizontalAlignment="Center"
+                       VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                       Visibility="{Binding NoResults, Converter={StaticResource BoolToVis}}" />
+
+            <DataGrid x:Name="Griglia" ItemsSource="{Binding Items}" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False"
+                      CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Single"
+                      SelectionUnit="FullRow" GridLinesVisibility="Horizontal" BorderThickness="0"
+                      Background="Transparent" RowBackground="Transparent"
+                      HorizontalGridLinesBrush="{StaticResource DividerBrush}">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="ToolTip" Value="Doppio clic per aprire il dettaglio" />
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="120" />
+                    <DataGridTextColumn Header="Numero" Binding="{Binding Numero}" Width="110" />
+                    <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*" />
+                    <DataGridTextColumn Header="Tipo" Binding="{Binding Tipo}" Width="70" />
+                    <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" Width="140"
+                                        HeaderStyle="{StaticResource RightHeader}"
+                                        ElementStyle="{StaticResource RightCell}"
+                                        CellStyle="{StaticResource RightCellContainer}" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </DockPanel>
+</UserControl>
