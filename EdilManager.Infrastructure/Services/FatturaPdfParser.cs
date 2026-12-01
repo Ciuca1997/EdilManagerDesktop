@@ -45,6 +45,10 @@ public static class FatturaPdfParser
     private static readonly decimal[] AliquoteIva = [0m, 4m, 5m, 10m, 22m];
     // I codici natura (N1, N2.1...) sono sempre maiuscoli: "n1" minuscolo è testo della descrizione ("pz.288, n1").
     private static readonly Regex AliquotaRiga = new(@"^(?:\d{1,2},\d{2}|N\d(?:\.\d)?)$", RegexOptions.CultureInvariant);
+    // Seconda metà, andata a capo, di una riga di metadati: "Rif. testo: 3CMAA032831Rif. data: 25-09-2024Rif. numero: 112,00".
+    private static readonly Regex MetadatiContinuazione = new(@"^Rif\.\s+(?:testo|data|numero):", Opt);
+    // Il totale di una riga è quantità × prezzo: a volte il PDF lo stampa con più di due decimali.
+    private static readonly Regex TotaleRiga = new(@"^-?(?:\d{1,3}(?:\.\d{3}){0,5}|\d{1,15}),\d{2,8}$");
     // Quantità e prezzo unitario possono avere più di due decimali.
     private static readonly Regex NumeroRiga = new(@"^-?(?:\d{1,3}(?:\.\d{3}){1,5}|\d{1,15}),\d{1,8}$");
     private static readonly Regex Sconto = new(@"^[+-]?\d+(?:[.,]\d+)?%$");
@@ -67,7 +71,9 @@ public static class FatturaPdfParser
 
     // rigoroso: un PDF non standard è accettato solo se imponibile, imposta e totale sono tutti trovati e la somma torna
     // (serve quando si scansionano cartelle intere, dove ci sono anche contratti e preventivi).
-    public static (Fornitore fornitore, Fattura fattura, string? cup) Parse(Stream pdf, bool rigoroso = false)
+    // ignoraCupNonValido: per «Importa comunque» dalla pagina Scarti: un CUP con refusi si ignora e la fattura entra senza cantiere.
+    public static (Fornitore fornitore, Fattura fattura, string? cup) Parse(Stream pdf, bool rigoroso = false,
+        bool ignoraCupNonValido = false)
     {
         var testo = EstraiTesto(pdf);
         if (string.IsNullOrWhiteSpace(testo))
@@ -82,6 +88,12 @@ public static class FatturaPdfParser
         var (fornitore, fattura, _) = IsVisualizzazioneStandard(piatto)
             ? ParseVisualizzazione(righe, piatto)
             : ParseGenerico(righe, piatto, rigoroso);
+
+        // Il CUP scritto male si controlla solo dopo che la fattura si è letta bene: un contratto o un preventivo con un «CUP: …» sbagliato
+        // si scarta per ciò che è (non è una fattura) e non compare come «importabile comunque».
+        if (!ignoraCupNonValido && Cup.TrovaNonValidi(piatto) is { Count: > 0 } nonValidi)
+            throw new CupNonValidoException(Cup.MessaggioNonValido(nonValidi));
+
         return (fornitore, fattura, cup);
     }
 
@@ -313,6 +325,21 @@ public static class FatturaPdfParser
     // L'unità di misura può andare a capo. Si tengono solo se la somma dei totali di riga torna con l'imponibile.
     private static List<RigaFattura> Righe(string[] righe, decimal imponibile)
     {
+        var candidate = LeggiRighe(righe);
+        // Il testo rimasto dopo l'ultima riga con prezzo sono note (cantiere, informazioni documento), non righe.
+        return candidate.Count > 0 && Math.Abs(candidate.Sum(r => r.PrezzoTotale) - imponibile) <= ScartoMassimoRighe
+            ? candidate
+            : [];
+    }
+
+    // Quanto la somma delle righe può differire dall'imponibile del documento. Alcuni fornitori emettono fatture le cui righe sono
+    // fuori di qualche decina di centesimi (arrotondamenti nel documento stesso, es. 2.800,10 contro 2.800,00): le righe sono giuste.
+    // Una riga mancante o letta male scarta di più, quindi in quel caso le righe si scartano.
+    private const decimal ScartoMassimoRighe = 1.00m;
+
+    // Legge le righe dal testo senza controllare che la somma torni con l'imponibile (il controllo lo fa Righe).
+    private static List<RigaFattura> LeggiRighe(string[] righe)
+    {
         var inizio = Array.FindIndex(righe, r => r.StartsWith("Cod. articolo", StringComparison.OrdinalIgnoreCase));
         var fine = Array.FindIndex(righe, r => r.StartsWith("RIEPILOGHI IVA", StringComparison.OrdinalIgnoreCase));
         if (inizio < 0 || fine <= inizio) return [];
@@ -321,7 +348,12 @@ public static class FatturaPdfParser
         var risultato = new List<RigaFattura>();
         var accumulo = new List<string>();
         var intestazione = false;
-        decimal? orfano = null;
+        // Il PDF a volte stampa il totale di una riga (con l'eventuale sconto davanti) prima della riga stessa: da solo su una riga,
+        // a fondo pagina, oppure in coda a una riga di testo ("INE104 (Codifica 44,26", "180897 (Cod. -10.00% 62,54").
+        // Si tiene da parte e va alla prima riga successiva che finisce con l'aliquota senza il totale.
+        // coda/posizione: il pezzo di testo tolto dalla riga e dov'era, per rimetterlo se poi non serve.
+        // esatto: il totale ha due decimali, come un importo vero; con 3-5 decimali ("lt 0,750", "186,825") è meno sicuro.
+        (decimal totale, string? sconto, string coda, int posizione, bool esatto)? inSospeso = null;
 
         foreach (var riga in blocco.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -333,18 +365,51 @@ public static class FatturaPdfParser
                 continue;
             }
 
+            // "Tipo dato: NUM. DOC.Rif. testo: ...Rif. numero: 118,00" (e la sua continuazione a capo "Rif. testo: ..."): metadati del
+            // documento, mai un totale né la fine di una riga.
+            if (riga.StartsWith("Tipo dato:", StringComparison.OrdinalIgnoreCase) || MetadatiContinuazione.IsMatch(riga))
+            {
+                accumulo.Add(riga);
+                continue;
+            }
+
             var token = riga.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             string aliquota;
             decimal totale;
             string[] resto;
-            if (token.Length >= 2 && AliquotaRiga.IsMatch(token[^2]) && TokenImporto.IsMatch(token[^1]))
-                (aliquota, totale, resto) = (token[^2], LeggiImporto(token[^1]), token[..^2]);
-            else if (orfano is not null && token.Length >= 1 && AliquotaRiga.IsMatch(token[^1]))
-                (aliquota, totale, resto, orfano) = (token[^1], orfano.Value, token[..^1], null);
-            else if (token.Length == 1 && TokenImporto.IsMatch(token[0]))
+            // "1,00 3,30 22,00" con un totale da parte: 3,30 non è un'aliquota, quindi è il prezzo e 22,00 l'aliquota (riga senza totale).
+            var fineRiga = FineRiga(token);
+            var senzaTotale = fineRiga && inSospeso is not null && AliquotaReale(token[^1]) && !AliquotaReale(token[^2]);
+            if (fineRiga && !senzaTotale)
             {
-                // A fondo pagina il PDF può stampare il totale di una riga prima della riga stessa.
-                orfano = LeggiImporto(token[0]);
+                // Il totale può avere più di due decimali (qtà × prezzo, es. 511,521): si arrotonda a due.
+                (aliquota, totale, resto) = (token[^2], Math.Round(LeggiImporto(token[^1]), 2, MidpointRounding.AwayFromZero), token[..^2]);
+                // Una riga completa chiude la ricerca: un totale rimasto da parte non era di una riga ma un numero nel testo.
+                if (inSospeso is { coda.Length: > 0 } scartato)
+                    accumulo.Insert(Math.Min(scartato.posizione, accumulo.Count), scartato.coda);
+                inSospeso = null;
+            }
+            else if (inSospeso is { } sospeso && token.Length >= 2 && AliquotaRiga.IsMatch(token[^1]) && AliquotaReale(token[^1]))
+            {
+                (aliquota, totale, resto) = (token[^1], sospeso.totale, token[..^1]);
+                // Lo sconto stampato col totale va dopo l'unità di misura, dove lo cerca CreaRiga.
+                if (sospeso.sconto is not null && !(resto.Length > 0 && Sconto.IsMatch(resto[^1]))) resto = [.. resto, sospeso.sconto];
+                inSospeso = null;
+            }
+            else if (TotaleInCoda(token) is { } coda)
+            {
+                // Un numero con 3-5 decimali non prende il posto di un totale con due decimali già messo da parte: resta testo.
+                if (!coda.esatto && inSospeso is { esatto: true })
+                {
+                    accumulo.Add(riga);
+                    continue;
+                }
+                // Se c'era già un totale da parte e ne arriva un altro, vale il più recente: il precedente torna testo.
+                if (inSospeso is { coda.Length: > 0 } precedente)
+                    accumulo.Insert(Math.Min(precedente.posizione, accumulo.Count), precedente.coda);
+                if (coda.testo.Length > 0) accumulo.Add(coda.testo);
+                // Un importo da solo su una riga non è mai testo (come prima): non si rimette. Quello in coda al testo sì.
+                inSospeso = (coda.totale, coda.sconto, coda.testo.Length > 0 ? coda.coda : string.Empty, accumulo.Count, coda.esatto);
                 continue;
             }
             else
@@ -358,10 +423,43 @@ public static class FatturaPdfParser
             accumulo.Clear();
         }
 
-        // Il testo rimasto dopo l'ultima riga con prezzo sono note (cantiere, informazioni documento), non righe.
-        return risultato.Count > 0 && Math.Abs(risultato.Sum(r => r.PrezzoTotale) - imponibile) <= 0.05m
-            ? risultato
-            : [];
+        return risultato;
+    }
+
+    // La riga finisce con "aliquota totale". Con più di due decimali il totale è quantità × prezzo (511,521), ma un numero così può
+    // anche essere un prezzo unitario preceduto dalla quantità ("3,00 1.976,82666"): per non scambiarli l'aliquota deve essere
+    // una vera aliquota IVA (0, 4, 5, 10, 22) o un codice natura.
+    private static bool FineRiga(string[] token)
+    {
+        if (token.Length < 2 || !AliquotaRiga.IsMatch(token[^2])) return false;
+        if (TokenImporto.IsMatch(token[^1])) return true;
+        return TotaleRiga.IsMatch(token[^1]) && AliquotaReale(token[^2]);
+    }
+
+    // Aliquota IVA vera (0, 4, 5, 10, 22) o codice natura (N1...): "1,00" o "3,00" sono quantità, non aliquote.
+    // Sicura con qualsiasi parola: se non ha la forma di un'aliquota non è un'aliquota.
+    private static bool AliquotaReale(string valore) =>
+        AliquotaRiga.IsMatch(valore) && (valore[0] == 'N' || AliquoteIva.Contains(LeggiImporto(valore)));
+
+    // Una riga che finisce con un importo (e davanti, a volte, uno sconto "-10.00%"): è il totale di una riga stampato in anticipo.
+    // testo = ciò che resta della riga una volta tolti importo e sconto (può essere vuoto).
+    private static (decimal totale, string? sconto, string testo, string coda, bool esatto)? TotaleInCoda(string[] token)
+    {
+        if (token.Length == 0 || !TotaleRiga.IsMatch(token[^1])) return null;
+
+        var fine = token.Length - 1;
+        string? sconto = null;
+        if (fine > 0 && Sconto.IsMatch(token[fine - 1]))
+        {
+            sconto = token[fine - 1];
+            fine--;
+        }
+        // Un numero con 3-8 decimali da solo su una riga ("0,750") è una quantità, non un totale: senza testo davanti serve un importo vero.
+        var esatto = TokenImporto.IsMatch(token[^1]);
+        if (!esatto && fine == 0) return null;
+
+        var totale = Math.Round(LeggiImporto(token[^1]), 2, MidpointRounding.AwayFromZero);
+        return (totale, sconto, string.Join(' ', token[..fine]), string.Join(' ', token[fine..]), esatto);
     }
 
     // Da destra: sconto%, poi l'ultima coppia "quantità prezzo" seguita al massimo da qualche parola (unità di misura);
@@ -399,9 +497,15 @@ public static class FatturaPdfParser
             parole = parole[..^1];
         }
 
+        var descrizione = string.Join(' ', parole);
+        // «Dati Cassa Previdenziale Imponibile %Contr. … TC04 1.100,00 4,00 44,00»: i due numeri sono imponibile e % del contributo
+        // della cassa, non quantità e prezzo. La riga conta nei totali, ma quei campi non si riempiono.
+        if (descrizione.StartsWith("Dati Cassa Previdenziale", StringComparison.OrdinalIgnoreCase))
+            (quantita, prezzo, um) = (null, null, null);
+
         return new RigaFattura
         {
-            Descrizione = string.Join(' ', parole),
+            Descrizione = descrizione,
             Quantita = quantita == 0 ? null : quantita,
             PrezzoUnitario = prezzo == 0 ? null : prezzo,
             UnitaMisura = um,
@@ -503,7 +607,8 @@ public static class FatturaPdfParser
 
     // Il CUP può comparire in punti diversi (righe, note, intestazione), anche più volte: ripetuto è lo stesso CUP,
     // ma due CUP diversi vuol dire più cantieri e la fattura si scarta. Si cerca ogni codice nel formato giusto,
-    // con o senza l'etichetta «CUP». CUP con refusi (14 o 16 caratteri) restano ignorati.
+    // con o senza l'etichetta «CUP» (i codici dopo «CIG» non sono CUP). Un CUP con refusi (14 o 16 caratteri, lettere al posto
+    // di cifre) fa scartare la fattura (lo controlla Parse, a lettura riuscita): l'utente può importarla comunque dalla pagina Scarti.
     private static string? TrovaCup(string testo)
     {
         var trovati = Cup.Trova(testo);

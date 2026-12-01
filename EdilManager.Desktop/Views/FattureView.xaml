@@ -80,6 +80,7 @@
                            Foreground="{StaticResource MutedBrush}" />
                 <TextBlock Text="Usa «Importa fatture» per caricare file XML (FatturaPA) o PDF, oppure «Importa cartella» per leggere in un colpo solo una cartella e le sue sottocartelle (la prima volta ti chiede quale)."
                            Margin="0,6,0,0" HorizontalAlignment="Center" FontSize="12"
+                           TextWrapping="Wrap" TextAlignment="Center" MaxWidth="560"
                            Foreground="{StaticResource MutedBrush}" />
             </StackPanel>
 

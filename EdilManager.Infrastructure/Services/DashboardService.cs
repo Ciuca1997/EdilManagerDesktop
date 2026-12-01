@@ -44,7 +44,8 @@ public class DashboardService(IDbContextFactory<ApplicationDbContext> factory, I
             await db.Dipendenti.CountAsync(ct),
             await db.Cantieri.CountAsync(ct),
             fatture.Count,
-            fatture.Sum(f => f.TotaleDocumento),
+            // Come nell'elenco fatture, nei cantieri e nei fornitori: le note di credito si sottraggono.
+            fatture.Sum(f => Documenti.ConSegno(f.TipoDocumento, f.TotaleDocumento)),
             oreMese.Sum(o => o.OreOrdinarie),
             oreMese.Sum(o => o.OreStatordinarie),
             daPagare.Count, daPagare.Sum(f => f.TotaleDocumento),

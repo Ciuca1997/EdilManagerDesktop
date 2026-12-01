@@ -8,7 +8,7 @@ public static class FatturaPaParser
 {
     private static readonly XNamespace Ns = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2";
 
-    public static (Fornitore fornitore, Fattura fattura, string? cup) Parse(Stream xmlStream)
+    public static (Fornitore fornitore, Fattura fattura, string? cup) Parse(Stream xmlStream, bool ignoraCupNonValido = false)
     {
         var doc = XDocument.Load(xmlStream);
         var root = doc.Root!;
@@ -47,7 +47,7 @@ public static class FatturaPaParser
         var dataStr = Desc(datiGeneraliDoc, "Data")?.Value ?? string.Empty;
         DateOnly.TryParse(dataStr, out var dataDoc);
 
-        var cup = CupUnico(root) ?? Desc(datiGenerali, "CodiceCUP")?.Value;
+        var cup = CupUnico(root, ignoraCupNonValido);
 
         var riepilogo = Desc(root, "DatiRiepilogo");
         decimal.TryParse(Desc(riepilogo, "ImponibileImporto")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var imponibile);
@@ -102,22 +102,32 @@ public static class FatturaPaParser
     // Il CUP può stare in più punti: DatiGenerali, DatiOrdineAcquisto, DatiContratto, DatiConvenzione..., ripetuto per riga,
     // oppure scritto nei testi liberi (Causale, Descrizione, RiferimentoTesto). Ripetuto è lo stesso CUP; due CUP diversi
     // vogliono dire più cantieri e la fattura si scarta (InvalidOperationException, che l'importazione riporta come scarto).
-    private static string? CupUnico(XElement root)
+    // Un CUP dichiarato in `CodiceCUP` con refusi fa scartare la fattura (importabile comunque dagli Scarti), come nel PDF.
+    private static string? CupUnico(XElement root, bool ignoraCupNonValido)
     {
-        var trovati = new List<string>();
-        void Aggiungi(string? valore)
-        {
-            var cup = Cup.Normalizza(valore);
-            if (cup.Length > 0 && !trovati.Contains(cup)) trovati.Add(cup);
-        }
+        var validi = new List<string>();
+        var nonValidi = new List<string>();
 
         foreach (var el in root.Descendants())
         {
-            if (el.Name.LocalName == "CodiceCUP") Aggiungi(el.Value); // anche se con refusi: resta un CUP dichiarato
-            else if (!el.HasElements) foreach (var cup in Cup.Trova(el.Value)) Aggiungi(cup);
+            if (el.Name.LocalName == "CodiceCUP")
+            {
+                var cup = Cup.Normalizza(el.Value);
+                // Segnaposto come «N/A», «ND» o «-» non sono né un CUP né un refuso: si ignorano (la fattura entra senza cantiere).
+                var lista = Cup.Valido(cup) ? validi : Cup.SembraScrittoMale(cup) ? nonValidi : null;
+                if (lista is not null && !lista.Contains(cup)) lista.Add(cup);
+            }
+            else if (!el.HasElements)
+            {
+                foreach (var cup in Cup.Trova(el.Value))
+                    if (!validi.Contains(cup)) validi.Add(cup);
+                foreach (var cup in Cup.TrovaNonValidi(el.Value))
+                    if (!nonValidi.Contains(cup)) nonValidi.Add(cup);
+            }
         }
 
-        if (trovati.Count > 1) throw new InvalidOperationException(Cup.MessaggioPiuCup(trovati));
-        return trovati.Count == 1 ? trovati[0] : null;
+        if (validi.Count > 1) throw new InvalidOperationException(Cup.MessaggioPiuCup(validi));
+        if (!ignoraCupNonValido && nonValidi.Count > 0) throw new CupNonValidoException(Cup.MessaggioNonValido(nonValidi));
+        return validi.Count == 1 ? validi[0] : null;
     }
 }

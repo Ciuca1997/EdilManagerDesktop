@@ -1,4 +1,5 @@
 using System.Xml;
+using EdilManager.Core;
 using EdilManager.Core.DTOs;
 using EdilManager.Core.Entities;
 using EdilManager.Infrastructure.Persistence;
@@ -124,15 +125,16 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
 
     // Sceglie il parser in base all'estensione del file.
     // Nuova = false se la fattura (stesso fornitore, numero e data) era già presente.
+    // ignoraCupNonValido: solo per «Importa comunque» dagli Scarti (un CUP scritto male si ignora, la fattura entra senza cantiere).
     public async Task<EsitoSalvataggio> ImportaAsync(Stream contenuto, string nomeFile, CancellationToken ct = default,
-        bool pdfRigoroso = false)
+        bool pdfRigoroso = false, bool ignoraCupNonValido = false)
     {
         var estensione = Path.GetExtension(nomeFile).ToLowerInvariant();
         var isPdf = estensione == ".pdf";
         var (fornitore, fattura, cup) = estensione switch
         {
-            ".xml" => ParseXml(contenuto),
-            ".pdf" => ParsePdf(contenuto, pdfRigoroso),
+            ".xml" => ParseXml(contenuto, ignoraCupNonValido),
+            ".pdf" => FatturaPdfParser.Parse(contenuto, pdfRigoroso, ignoraCupNonValido),
             _ => throw new InvalidOperationException($"Formato «{estensione}» non supportato (solo XML e PDF)."),
         };
 
@@ -190,6 +192,7 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
 
             EsitoImport esito;
             string? motivo = null;
+            var importabile = false;
             Exception? eccezione = null;
             RisultatoArchivio? copia = null;
             NuovoCantiere? nuovoCantiere = null;
@@ -205,9 +208,22 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
                     // La lettura del PDF è pesante: fuori dal thread dell'interfaccia.
                     (esito, copia, nuovoCantiere) = await Task.Run(async () =>
                     {
+                        async Task<EsitoSalvataggio> Importa(bool ignoraCupNonValido)
+                        {
+                            await using var stream = File.OpenRead(percorso);
+                            return await ImportaAsync(stream, percorso, CancellationToken.None, pdfRigoroso, ignoraCupNonValido);
+                        }
+
                         EsitoSalvataggio salvata;
-                        await using (var stream = File.OpenRead(percorso))
-                            salvata = await ImportaAsync(stream, percorso, CancellationToken.None, pdfRigoroso);
+                        try
+                        {
+                            salvata = await Importa(false);
+                        }
+                        // Il CUP scritto male di questo stesso file è già stato accettato dagli Scarti («Importa comunque»).
+                        catch (CupNonValidoException) when (scarti.CupNonValidoAccettato(percorso))
+                        {
+                            salvata = await Importa(true);
+                        }
                         // Anche per le fatture già presenti: si copia ciò che manca nell'archivio. Una copia fallita
                         // non invalida l'import (la fattura è già nel database).
                         var nuovo = salvata is { CantiereCreato: true, CantiereId: { } cid, Cantiere: { } cup }
@@ -216,6 +232,11 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
                         return (salvata.Nuova ? EsitoImport.Importata : EsitoImport.Duplicata, archivio.Copia(percorso, salvata), nuovo);
                     }, CancellationToken.None);
                 }
+            }
+            catch (CupNonValidoException ex)
+            {
+                // Scartata, ma l'utente può importarla comunque dalla pagina Scarti (senza cantiere).
+                (esito, motivo, importabile) = (EsitoImport.Scartata, ex.Message, true);
             }
             catch (InvalidOperationException ex)
             {
@@ -232,7 +253,7 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
             var avvisoScarti = await Task.Run(() =>
             {
                 if (esito is EsitoImport.Scartata or EsitoImport.Errore)
-                    return scarti.Registra(percorso, motivoScarto!, errore: esito == EsitoImport.Errore);
+                    return scarti.Registra(percorso, motivoScarto!, errore: esito == EsitoImport.Errore, importabile);
                 scarti.RimuoviSeImportato(percorso);
                 return null;
             }, CancellationToken.None);
@@ -259,16 +280,50 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
         return risultato;
     }
 
+    // Il file è stato importato dalla pagina Scarti: Nuova = false se la fattura era già nel database.
+    public record EsitoImportScarto(bool Nuova, string Fornitore, string Numero, DateOnly Data, string? Avviso);
+
+    // «Importa comunque» (oggi solo per un CUP scritto male): importa la copia che sta negli scarti ignorando il CUP, quindi la fattura
+    // entra senza cantiere (si assegna poi da Fatture). Se riesce il file esce dagli scarti e finisce nell'archivio fatture, se attivo.
+    // Un file che anche così non si legge fa lanciare InvalidOperationException con il motivo.
+    public async Task<EsitoImportScarto> ImportaScartoAsync(string nomeFile, CancellationToken ct = default)
+    {
+        var scarto = await Task.Run(() => scarti.Elenco().FirstOrDefault(s => s.NomeFile == nomeFile), ct)
+                     ?? throw new InvalidOperationException("Il file non è più negli scarti.");
+        if (!scarto.Importabile)
+            throw new InvalidOperationException("Questo file non si può importare comunque: il motivo dello scarto non si può ignorare.");
+
+        EsitoSalvataggio salvata;
+        await using (var stream = File.OpenRead(scarto.Percorso))
+            // Non rigoroso: il file era già stato letto bene (il CUP si controlla a lettura riuscita), anche se l'importazione da cui viene
+            // era «Importa fatture», che per i PDF non standard non è rigorosa. Rigoroso potrebbe rifiutare ciò che era passato.
+            salvata = await ImportaAsync(stream, scarto.Percorso, ct, pdfRigoroso: false, ignoraCupNonValido: true);
+
+        var avvisi = new List<string>();
+        if (archivio.Copia(scarto.Percorso, salvata).Avviso is { } avvisoArchivio) avvisi.Add(avvisoArchivio);
+        try
+        {
+            // La scelta si ricorda: rilanciando «Importa cartella» lo stesso file non torna negli scarti.
+            scarti.AccettaCupNonValido(scarto.Percorso);
+            scarti.Elimina(nomeFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            avvisi.Add($"La fattura è stata importata, ma non sono riuscito a toglierla dagli scarti: {ex.Message}");
+        }
+
+        return new EsitoImportScarto(salvata.Nuova, salvata.Fornitore, salvata.Numero, salvata.Data,
+            avvisi.Count == 0 ? null : string.Join(" ", avvisi));
+    }
+
     private const long DimensioneMassima = 30 * 1024 * 1024;
 
-    private static (Fornitore, Fattura, string?) ParsePdf(Stream pdf, bool rigoroso) => FatturaPdfParser.Parse(pdf, rigoroso);
-
-    private static (Fornitore, Fattura, string?) ParseXml(Stream xml)
+    private static (Fornitore, Fattura, string?) ParseXml(Stream xml, bool ignoraCupNonValido)
     {
         const string nonValida = "Il file non è una fattura elettronica FatturaPA valida.";
         try
         {
-            var parsed = FatturaPaParser.Parse(xml);
+            var parsed = FatturaPaParser.Parse(xml, ignoraCupNonValido);
 
             // Il parser tollera i campi mancanti: senza questi dati non è una fattura utilizzabile.
             if (string.IsNullOrWhiteSpace(parsed.fornitore.PartitaIva) ||

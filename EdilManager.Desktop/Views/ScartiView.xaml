@@ -98,10 +98,18 @@
                                         HeaderStyle="{StaticResource RightHeader}"
                                         ElementStyle="{StaticResource RightCell}"
                                         CellStyle="{StaticResource RightCellContainer}" />
-                    <DataGridTemplateColumn Header="" Width="130">
+                    <DataGridTemplateColumn Header="" Width="170">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <!-- Solo per i file scartati per un CUP scritto male: l'utente decide di farli passare (senza cantiere). -->
+                                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32"
+                                            Foreground="{StaticResource WarningBrush}"
+                                            Visibility="{Binding Importabile, Converter={StaticResource BoolToVis}}"
+                                            Command="{Binding DataContext.ImportaComunqueCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" ToolTip="Importa comunque (ignora il CUP scritto male, senza cantiere)">
+                                        <materialDesign:PackIcon Kind="FileImportOutline" Width="18" Height="18" />
+                                    </Button>
                                     <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32"
                                             Command="{Binding DataContext.ApriCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" ToolTip="Apri il file">

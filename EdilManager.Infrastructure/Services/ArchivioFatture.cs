@@ -47,6 +47,10 @@ public class ArchivioFatture(ImpostazioniService impostazioni)
             {
                 try
                 {
+                    // Fattura già nel database (reimport, o la stessa fattura in un secondo file, per esempio una copia del PDF riscaricata
+                    // con byte diversi): se il suo file c'è già, non se ne crea un altro con il suffisso (2). Il suffisso resta per due
+                    // fatture diverse che danno lo stesso nome (12/A e 12-A), che sono «nuove» entrambe.
+                    if (!fattura.Nuova && File.Exists(destinazione)) continue;
                     if (PercorsoLibero(origine, destinazione) is not { } percorso) continue; // già presente, identico
                     Directory.CreateDirectory(Path.GetDirectoryName(percorso)!);
                     File.Copy(origine, percorso);

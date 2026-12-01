@@ -74,16 +74,31 @@ Come funziona l'interfaccia:
   l'impaginazione cambia molto (85 forme diverse): numeri spezzati dal PDF (`12.000,0` + `0`), righe esenti senza aliquota
   (`N1 25,01 0`, anche con imponibile negativo), colonna spese accessorie, intestazione TD su più righe, bollo `SI`, ritenuta dopo il totale.
   Il fornitore è il blocco «Cedente/prestatore»; il «Terzo Intermediario» (es. Passepartout, TeamSystem) è un altro soggetto e va ignorato.
-  Le righe di dettaglio (`Righe` in `FatturaPdfParser`) si leggono dal testo e si tengono solo se la somma dei totali di riga
-  è uguale all'imponibile (altrimenti la fattura resta senza righe): 566 PDF su 597 passano. Gli scarti sono righe di sola
-  quantità senza prezzo (pizzeria), documenti incoerenti, e testo/importi intrecciati dal PDF al salto pagina (servirebbe
-  l'estrazione con coordinate). Il PDF a volte stampa il totale di una riga a fondo pagina *prima* della riga: è gestito.
-  Il CUP si accetta solo nel formato esatto (lettera, 2 cifre, lettera, 11 cifre): CUP con refusi del fornitore (14 o 16 caratteri) vengono ignorati.
+  Le righe di dettaglio (`Righe`/`LeggiRighe` in `FatturaPdfParser`) si leggono dal testo e si tengono solo se la somma dei totali di riga
+  non si scosta dall'imponibile di più di 1 € (`ScartoMassimoRighe`: alcuni fornitori hanno righe fuori di qualche decina di centesimi nel documento
+  stesso). Sulle 631 fatture reali (`Downloads\Fornitori`) ne passano **621 su 621** (le altre 10 sono scartate per CUP), e le righe sono coerenti: su 4.558
+  righe quantità × prezzo (con sconto) = totale in tutte, descrizione mai vuota. Il PDF stampa spesso il totale di una riga **prima della riga**: da solo
+  su una riga, a fondo pagina, oppure in coda a una riga di testo (`INE104 (Codifica 44,26`), a volte con lo sconto davanti (`180897 (Cod. -10.00% 62,54`).
+  Il parser lo tiene «in sospeso» e lo dà alla prima riga successiva che finisce con l'aliquota senza totale. Trappole già risolte: con due decimali
+  un importo ha la precedenza su uno con 3-5 (`lt 0,750` è testo); l'aliquota di una riga senza totale deve essere vera (0, 4, 5, 10, 22 o N...: «3,00» è
+  una quantità); i totali possono avere più di due decimali (`511,521`, `27,272728`) e si arrotondano a due; le righe `Tipo dato:` e `Rif. testo:` sono
+  metadati, mai importi; la riga «Dati Cassa Previdenziale» non ha quantità e prezzo (sono imponibile e % del contributo). Per cambiare il parser delle
+  righe: rifare girare tutta la cartella e confrontare il numero di righe file per file con la versione prima (nessun file deve perderle).
+  Il CUP si accetta solo nel formato esatto (lettera, 2 cifre, lettera, 11 cifre).
   **Più CUP diversi = fattura scartata** (`Cup.Trova` in Core, usato da `FatturaPdfParser.TrovaCup` e `FatturaPaParser.CupUnico`; lancia
   `InvalidOperationException`, quindi compare tra gli scarti con il motivo). Il CUP può stare in più punti (righe, note, causale, `CodiceCUP` di
   ordini/contratti/convenzioni nell'XML, `AltriDatiGestionali`) e ripetuto è lo stesso CUP. Si cerca ogni codice nel formato giusto, con o senza
-  l'etichetta «CUP» (un `CIG: H38I...` scritto nel formato di un CUP conta come CUP); può essere attaccato ad altro testo (`CUP:H93E...Tipo`,
-  `CUP H43E..____`). Sui 631 PDF reali (`Downloads\Fornitori`) ne scarta 2 (Demetra, Edilizia Vecchi); i CUP con refusi non entrano nel conteggio.
+  l'etichetta «CUP»; può essere attaccato ad altro testo (`CUP:H93E...Tipo`, `CUP H43E..____`). **I codici dopo «CIG» non sono CUP** (anche se nel formato
+  di un CUP) e si ignorano. Sui 631 PDF reali: 2 con più CUP (Demetra, Edilizia Vecchi).
+  **CUP scritto male = fattura scartata ma importabile** (`Cup.TrovaNonValidi`, `CupNonValidoException`): un codice dopo l'etichetta «CUP» che comincia con
+  una lettera, ha almeno 8 caratteri e una cifra ma non il formato giusto (14 o 16 caratteri, una lettera al posto di una cifra). Finisce negli Scarti
+  con il pulsante «Importa comunque» (`FatturaService.ImportaScartoAsync`): la fattura entra **senza cantiere** (si assegna poi da Fatture) e la scelta si
+  ricorda per contenuto (`scarti\info\accettati.txt`, `ScartiService.AccettaCupNonValido`), così rilanciando «Importa cartella» non torna negli scarti. Un
+  numero di sole cifre dopo «CUP» (`CUP: 00413395`) non è un refuso. Più CUP diversi invece non si può forzare. Sui 631 PDF reali: 8 con CUP scritto male.
+  Il CUP scritto male si controlla **dopo** che la fattura si è letta bene (in `FatturaPdfParser.Parse`): un contratto o un preventivo con un «CUP» sbagliato si scarta
+  per ciò che è (non è una fattura), senza «Importa comunque». «Importa comunque» legge in modalità non rigorosa (il file era già passato). Nell'XML un `CodiceCUP` che
+  non sembra un CUP (`N/A`, `ND`, `-`, solo cifre: `Cup.SembraScrittoMale`) è un segnaposto e si ignora. Le scelte «Importa comunque» si dimenticano con
+  «Svuota» negli Scarti e con il reset dei dati (non con il ripristino di un backup).
   Se P.IVA, numero, data o totale non si trovano il file è rifiutato. Per i PDF l'anagrafica di un fornitore già presente non viene sovrascritta.
   Attenzione: la P.IVA dell'azienda stessa compare come cessionario in ogni fattura, per questo nel percorso standard si legge solo il blocco del cedente.
 - **Azienda** (`Azienda` nel database, una sola riga; `AziendaService`, `AziendaFormViewModel`): ragione sociale (obbligatoria), P.IVA con controllo
@@ -103,6 +118,8 @@ Come funziona l'interfaccia:
   l'import (avviso nel riepilogo e nel log); un file già dentro la cartella archivio non viene ricopiato. Nomi ripuliti per Windows
   (caratteri vietati, punto finale, nomi riservati, max 80 caratteri). Le cartelle dei fornitori non si rinominano se la denominazione
   cambia con un XML successivo. XML e PDF della stessa fattura finiscono entrambi nell'archivio (nomi diversi per estensione).
+  Una fattura **già presente** il cui file è già in archivio non se ne vede aggiungere un altro con il suffisso (2), anche se i byte differiscono (un PDF riscaricato
+  ha metadati diversi: succede con 78 coppie `_01` delle fatture reali): il suffisso resta solo per due fatture *nuove* con lo stesso nome (`12/A` e `12-A`).
 - **Importa cartella** (pulsante nella schermata Fatture, `FatturaService.ImportaCartellaAsync`): cerca `.xml` e `.pdf` in una cartella
   e in tutte le sottocartelle, importa quelli validi e scarta gli altri con il motivo (riepilogo finale con conteggi e i primi problemi).
   Si importa con **un clic dalla cartella predefinita** (`Impostazioni.CartellaImportazione`): la prima volta, o se la cartella non esiste
@@ -138,6 +155,7 @@ Come funziona l'interfaccia:
   parser). La registrazione parte da `FatturaService.ImportaElencoAsync` e non fa mai fallire l'import: se la copia non riesce c'è un avviso nel riepilogo
   (`AvvisiScarti`) e in `error.log`. La pagina mostra file, motivo (a capo), data, dimensione, con ricerca; per riga: Apri (anche doppio clic), Mostra nella cartella,
   Elimina (conferma; cancella solo la copia); in alto «Svuota» e «Apri cartella». File cancellati a mano dalla cartella spariscono dall'elenco.
+  Per i file scartati solo per un CUP scritto male compare anche «Importa comunque» (icona arancione, `Scarto.Importabile`): vedi «CUP scritto male» sopra.
   Il riepilogo dell'importazione rimanda a questa pagina. Provato sul percorso vero dell'import (cartella mista in database temporaneo) e pilotando l'app con UI Automation.
 - **Cantieri:** elenco con CUP e numero di fatture, ricerca per CUP o nome, rinomina (matita). Si creano da soli importando fatture con un CUP.
   **Nome dei nuovi cantieri:** un CUP mai visto crea un cantiere che si chiama come il CUP; a fine importazione (`FattureViewModel.NominaNuoviCantieriAsync`)
@@ -242,12 +260,30 @@ contiene dati reali) e controlla che imponibile + imposta = totale. Senza i corr
 La pubblicazione delle Release da GitHub Actions funziona. L'aggiornamento automatico è stato provato dall'utente con
 un'app installata che si è aggiornata alla Release successiva (v1.1.0): il flusso completo funziona.
 
+**Verifica completa sulle 631 fatture reali** (`C:\Users\Ciuca\Downloads\Fornitori`, dicembre 2026), con un programma usa e getta in tre parti:
+1. *Controlli esterni al parser*, su ogni PDF, con un'estrazione del testo diversa da quella del parser (le parole di PdfPig): P.IVA con cifra di controllo valida e
+   presente nel testo; numero, data (anche uguale al nome del file), tipo documento, totale, scadenza, modalità di pagamento presenti nel testo; fornitore uguale
+   alla cartella (tranne dove la cartella ha il nome del «Terzo Intermediario»); la P.IVA dell'azienda mai tra i fornitori ricevuti; CUP uguale ai codici del testo;
+   ogni riga con totale, quantità e prezzo presenti nel testo e quantità × prezzo = totale; una cartella = una P.IVA. Tutto passa su 621 fatture (le altre 10
+   sono scartate per CUP); eccezione nota: PACI SANDRO, 2 € di bollo (imponibile + imposta ≠ totale).
+2. *Importazione vera* in un database temporaneo con archivio attivo: 611 fatture distinte (10 doppioni), 119 fornitori, 13 cantieri, 4.516 righe, 10 scarti; ogni
+   fattura nel DB uguale campo per campo a quella letta; archivio 611 + 344 file; reimportazione = nessuna modifica; totali per fornitore, per cantiere, elenco e
+   Dashboard coerenti (le note di credito sottraggono ovunque).
+3. *Schermate vere* pilotate con UI Automation sul database importato: Fatture «611 fatture · totale 2.245.485,01 €», «Scarti (10)», 119 fornitori, 13 cantieri.
+Trovati e corretti con questa verifica: archivio con file `(2)` per lo stesso PDF riscaricato; totale della Dashboard che sommava le note di credito invece di sottrarle;
+copie negli Scarti «sola lettura» (i PDF scaricati lo sono, e `File.Copy` copia l'attributo): `ScartiService` lo toglie, altrimenti «Elimina» e «Svuota» fallivano.
+Nei test su cartelle copiate dall'app ricordarsi che `rm -rf` fallisce sui file di sola lettura: prima `Attributes = Normal` (PowerShell).
+
 ## Idee per i prossimi passi
 
 - Un progetto di test (xUnit) con i controlli fatti a mano sui servizi.
 - Schermata per l'import da PEC.
+- **Fatture emesse dall'azienda finite tra quelle dei fornitori:** nelle 631 fatture reali, 12 (cartella «EDILIZIA MATENANA DI CIUCALONI FRANCO», 2023) hanno come cedente la
+  P.IVA dell'azienda stessa (01715710446) e come cliente un privato: sono fatture *attive*. Oggi entrano come fatture di un «fornitore» che è l'azienda e falsano totali e
+  «Da pagare». Da decidere con l'utente: scartarle (con motivo) quando la P.IVA del cedente è quella dell'azienda in `AziendaService`, oppure importarle in un'area a parte.
 - Controllo all'importazione delle fatture intestate a un'altra azienda, ora che la P.IVA dell'azienda è nota (come avviso, non come blocco, per non rifiutare tutto se la P.IVA è scritta male); aiuterebbe anche a distinguere fornitore e cliente nei PDF non standard.
-- Estrazione dei PDF con le coordinate (non solo l'ordine del testo) per recuperare il ~5% di fatture le cui righe oggi si scartano.
+- Un progetto di test automatici per il parser PDF: i controlli sulle 631 fatture reali (testata, righe, CUP) oggi si fanno con programmi usa e getta fuori dal repo,
+  e un cambio al parser delle righe si verifica solo rifacendoli girare a mano.
 - Firma del codice dell'installer, per togliere l'avviso di Windows.
 - Costo del lavoro per cantiere (serve la paga oraria del dipendente, oggi non c'è).
 - Scadenze e documenti dei dipendenti (visita medica, formazione sicurezza, idoneità).

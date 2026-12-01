@@ -14,6 +14,8 @@ public sealed class ScartoRow(Scarto scarto)
     public string Percorso { get; } = scarto.Percorso;
     public string Motivo { get; } = scarto.Motivo;
     public bool Errore { get; } = scarto.Errore;
+    // Se true compare «Importa comunque» (CUP scritto male: la fattura entra senza cantiere).
+    public bool Importabile { get; } = scarto.Importabile;
     public string Origine { get; } = scarto.Origine;
     public string DataTesto { get; } = scarto.Data.ToString("dd/MM/yyyy HH:mm", Formats.Italian);
     public string DimensioneTesto { get; } = Dimensione(scarto.Dimensione);
@@ -39,13 +41,15 @@ public partial class ScartiViewModel : ObservableObject, IReloadable
     private readonly ScartiService _service;
     private readonly DialogService _dialogs;
     private readonly INavigationService _nav;
+    private readonly FatturaService _fatture;
     private List<ScartoRow> _all = [];
 
-    public ScartiViewModel(ScartiService service, DialogService dialogs, INavigationService nav)
+    public ScartiViewModel(ScartiService service, DialogService dialogs, INavigationService nav, FatturaService fatture)
     {
         _service = service;
         _dialogs = dialogs;
         _nav = nav;
+        _fatture = fatture;
         _ = ReloadAsync();
     }
 
@@ -150,6 +154,41 @@ public partial class ScartiViewModel : ObservableObject, IReloadable
             return _dialogs.MessageAsync("Errore", $"Non riesco a creare la cartella: {ex.Message}");
         }
         return AvviaAsync(new ProcessStartInfo(_service.Cartella) { UseShellExecute = true }, "aprire la cartella");
+    }
+
+    // Per i file scartati solo per un CUP scritto male: l'utente decide di farli passare. La fattura entra senza cantiere.
+    [RelayCommand]
+    private async Task ImportaComunqueAsync(ScartoRow? row)
+    {
+        if (row is null || !row.Importabile) return;
+        if (!await _dialogs.ConfirmAsync("Importa comunque",
+                $"Importare «{row.NomeFile}» ignorando il CUP scritto male?\n\n{row.Motivo}\n\n" +
+                "La fattura entra senza cantiere: potrai assegnarlo dalla schermata Fatture (clic destro).",
+                "Importa comunque"))
+            return;
+
+        try
+        {
+            var esito = await _fatture.ImportaScartoAsync(row.NomeFile);
+            AppLog.Trace($"SCARTI importato comunque: {row.NomeFile} ({esito.Fornitore} n. {esito.Numero}, " +
+                         $"{(esito.Nuova ? "nuova" : "già presente")})");
+            var testo = esito.Nuova
+                ? $"Fattura importata: {esito.Fornitore}, n. {esito.Numero} del {esito.Data:dd/MM/yyyy}.\nÈ senza cantiere."
+                : $"Questa fattura era già presente ({esito.Fornitore}, n. {esito.Numero}): non è stata duplicata.";
+            if (esito.Avviso is not null) testo += $"\n\nAttenzione: {esito.Avviso}";
+            await _dialogs.MessageAsync("Importazione completata", testo);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Il file non si legge nemmeno senza il CUP (o non c'è più): resta negli scarti con il suo motivo.
+            await _dialogs.MessageAsync("Non importata", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error($"Importa comunque fallito: {row.NomeFile}", ex);
+            await _dialogs.MessageAsync("Errore", ex.Message);
+        }
+        await ReloadAsync();
     }
 
     [RelayCommand]

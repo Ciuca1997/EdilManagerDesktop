@@ -14,11 +14,13 @@ public partial class ImpostazioniViewModel : ObservableObject
     private readonly AziendaService _azienda;
 
     private readonly ResetDatiService _reset;
+    private readonly ScartiService _scarti;
 
     public ImpostazioniViewModel(ImpostazioniService impostazioni, DialogService dialogs, AziendaService azienda,
-        ResetDatiService reset)
+        ResetDatiService reset, ScartiService scarti)
     {
         _reset = reset;
+        _scarti = scarti;
         _impostazioni = impostazioni;
         _dialogs = dialogs;
         _azienda = azienda;
@@ -236,6 +238,8 @@ public partial class ImpostazioniViewModel : ObservableObject
         try
         {
             var copia = await _reset.ResetAsync();
+            // Le fatture accettate con «Importa comunque» non esistono più: la scelta non deve restare valida per i file reimportati.
+            _scarti.DimenticaAccettati();
             AppLog.Trace($"RESET dati eseguito; copia di sicurezza: {copia ?? "nessuna"}");
             await _dialogs.MessageAsync("Reset completato",
                 (copia is null ? "" : $"Copia di sicurezza del database:\n{copia}\n\n") + "L'app ora si riavvia.");

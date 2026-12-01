@@ -5,7 +5,9 @@ namespace EdilManager.Infrastructure.Services;
 
 // Un file che l'importazione non ha potuto leggere: la copia è nella cartella degli scarti (Percorso).
 // Errore = true se il problema è imprevisto (file illeggibile, errore del database), false se il file non è una fattura valida.
-public record Scarto(string NomeFile, string Percorso, string Motivo, bool Errore, DateTime Data, string Origine, long Dimensione);
+// Importabile = true se l'utente può importarla comunque (oggi: CUP scritto male, che in quel caso si ignora).
+public record Scarto(string NomeFile, string Percorso, string Motivo, bool Errore, DateTime Data, string Origine, long Dimensione,
+    bool Importabile);
 
 // Cartella fissa con una copia di ogni file scartato dall'importazione (<cartella>\<nome file>) e, per ognuno, un piccolo file con
 // il motivo, la data e il percorso di origine (<cartella>\info\<nome file>.json). Gli originali non vengono mai toccati.
@@ -13,7 +15,8 @@ public record Scarto(string NomeFile, string Percorso, string Motivo, bool Error
 // viene importato con successo (per esempio dopo un miglioramento del parser) esce dall'elenco.
 public class ScartiService(string cartella)
 {
-    private sealed record Metadati(string Hash, string Motivo, bool Errore, DateTime Data, string Origine);
+    // Importabile è in coda: i file «info» scritti prima che esistesse non lo hanno e valgono false.
+    private sealed record Metadati(string Hash, string Motivo, bool Errore, DateTime Data, string Origine, bool Importabile = false);
     private sealed record Voce(string NomeFile, Metadati Meta);
 
     private const string SottocartellaInfo = "info";
@@ -27,7 +30,7 @@ public class ScartiService(string cartella)
 
     // Registra (o aggiorna) uno scarto. Non lancia mai: se la copia non riesce restituisce un avviso, perché un problema qui
     // non deve far fallire l'importazione.
-    public string? Registra(string origine, string motivo, bool errore)
+    public string? Registra(string origine, string motivo, bool errore, bool importabile = false)
     {
         try
         {
@@ -38,7 +41,7 @@ public class ScartiService(string cartella)
 
                 var hash = CalcolaHash(completo);
                 var indice = Indice();
-                var meta = new Metadati(hash, motivo, errore, DateTime.Now, completo);
+                var meta = new Metadati(hash, motivo, errore, DateTime.Now, completo, importabile);
 
                 if (indice.TryGetValue(hash, out var esistente) && File.Exists(Path.Combine(cartella, esistente.NomeFile)))
                 {
@@ -49,7 +52,10 @@ public class ScartiService(string cartella)
 
                 Directory.CreateDirectory(CartellaInfo);
                 var nome = NomeLibero(Path.GetFileName(completo));
-                File.Copy(completo, Path.Combine(cartella, nome));
+                var copia = Path.Combine(cartella, nome);
+                File.Copy(completo, copia);
+                // Gli originali scaricati sono spesso «sola lettura» e la copia eredita l'attributo: poi non si potrebbe eliminare dalla pagina Scarti.
+                File.SetAttributes(copia, FileAttributes.Normal);
                 Salva(nome, meta);
                 indice[hash] = new Voce(nome, meta);
                 return null;
@@ -60,6 +66,54 @@ public class ScartiService(string cartella)
             return $"Non sono riuscito a copiare il file nella cartella degli scarti ({cartella}): {ex.Message}";
         }
     }
+
+    // File per cui l'utente ha scelto «Importa comunque» (hash del contenuto, uno per riga): alle importazioni successive lo stesso file
+    // entra da solo ignorando il CUP scritto male, invece di tornare negli scarti a ogni «Importa cartella».
+    private string FileAccettati => Path.Combine(CartellaInfo, "accettati.txt");
+
+    public void AccettaCupNonValido(string percorso)
+    {
+        lock (_gate)
+        {
+            var hash = CalcolaHash(Path.GetFullPath(percorso));
+            var gia = LeggiAccettati();
+            if (gia.Contains(hash)) return;
+            Directory.CreateDirectory(CartellaInfo);
+            File.AppendAllText(FileAccettati, hash + Environment.NewLine);
+        }
+    }
+
+    // Se nessun file è stato mai accettato (il caso normale) non legge nemmeno il file da controllare.
+    public bool CupNonValidoAccettato(string percorso)
+    {
+        try
+        {
+            lock (_gate)
+            {
+                var accettati = LeggiAccettati();
+                return accettati.Count > 0 && accettati.Contains(CalcolaHash(Path.GetFullPath(percorso)));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    // Annulla tutte le scelte «Importa comunque»: da chiamare quando si azzerano i dati o si svuotano gli scarti, perché una fattura
+    // cancellata e reimportata non deve rientrare in silenzio ignorando il CUP.
+    public void DimenticaAccettati()
+    {
+        lock (_gate)
+        {
+            if (File.Exists(FileAccettati)) File.Delete(FileAccettati);
+        }
+    }
+
+    private HashSet<string> LeggiAccettati() =>
+        File.Exists(FileAccettati)
+            ? File.ReadAllLines(FileAccettati).Select(r => r.Trim()).Where(r => r.Length > 0).ToHashSet()
+            : [];
 
     // Da chiamare quando un file è stato importato con successo: se era tra gli scarti, non lo è più.
     public void RimuoviSeImportato(string percorso)
@@ -102,7 +156,7 @@ public class ScartiService(string cartella)
                 {
                     var percorso = Path.Combine(cartella, v.NomeFile);
                     return new Scarto(v.NomeFile, percorso, v.Meta.Motivo, v.Meta.Errore, v.Meta.Data, v.Meta.Origine,
-                        new FileInfo(percorso).Length);
+                        new FileInfo(percorso).Length, v.Meta.Importabile);
                 })
                 .OrderByDescending(s => s.Data).ThenBy(s => s.NomeFile, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -126,6 +180,7 @@ public class ScartiService(string cartella)
         {
             var voci = Indice().Values.ToList();
             foreach (var voce in voci) Rimuovi(voce);
+            DimenticaAccettati();
             return voci.Count;
         }
     }
@@ -133,7 +188,11 @@ public class ScartiService(string cartella)
     private void Rimuovi(Voce voce)
     {
         var file = Path.Combine(cartella, voce.NomeFile);
-        if (File.Exists(file)) File.Delete(file);
+        if (File.Exists(file))
+        {
+            File.SetAttributes(file, FileAttributes.Normal); // anche le copie fatte prima, con l'attributo «sola lettura»
+            File.Delete(file);
+        }
         var info = PercorsoInfo(voce.NomeFile);
         if (File.Exists(info)) File.Delete(info);
         Indice().Remove(voce.Meta.Hash);
