@@ -14,6 +14,8 @@ public static class AppPaths
 
     public static string DatabasePath => Path.Combine(DataDirectory, "edilmanager.db");
     public static string BackupDirectory => Path.Combine(DataDirectory, "backups");
+    // Copia dei file che l'importazione ha scartato (con il motivo): si vedono nella pagina «Scarti».
+    public static string ScartiDirectory => Path.Combine(DataDirectory, "scarti");
     public static string LogDirectory => Path.Combine(DataDirectory, "logs");
     public static string TraceLogFile => Path.Combine(LogDirectory, "trace.log");
     public static string ErrorLogFile => Path.Combine(LogDirectory, "error.log");

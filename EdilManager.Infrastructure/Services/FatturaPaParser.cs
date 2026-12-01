@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using EdilManager.Core;
 using EdilManager.Core.Entities;
 
 namespace EdilManager.Infrastructure.Services;
@@ -46,7 +47,7 @@ public static class FatturaPaParser
         var dataStr = Desc(datiGeneraliDoc, "Data")?.Value ?? string.Empty;
         DateOnly.TryParse(dataStr, out var dataDoc);
 
-        var cup = Desc(datiGenerali, "CodiceCUP")?.Value;
+        var cup = CupUnico(root) ?? Desc(datiGenerali, "CodiceCUP")?.Value;
 
         var riepilogo = Desc(root, "DatiRiepilogo");
         decimal.TryParse(Desc(riepilogo, "ImponibileImporto")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var imponibile);
@@ -96,5 +97,27 @@ public static class FatturaPaParser
         };
 
         return (fornitore, fattura, cup);
+    }
+
+    // Il CUP può stare in più punti: DatiGenerali, DatiOrdineAcquisto, DatiContratto, DatiConvenzione..., ripetuto per riga,
+    // oppure scritto nei testi liberi (Causale, Descrizione, RiferimentoTesto). Ripetuto è lo stesso CUP; due CUP diversi
+    // vogliono dire più cantieri e la fattura si scarta (InvalidOperationException, che l'importazione riporta come scarto).
+    private static string? CupUnico(XElement root)
+    {
+        var trovati = new List<string>();
+        void Aggiungi(string? valore)
+        {
+            var cup = Cup.Normalizza(valore);
+            if (cup.Length > 0 && !trovati.Contains(cup)) trovati.Add(cup);
+        }
+
+        foreach (var el in root.Descendants())
+        {
+            if (el.Name.LocalName == "CodiceCUP") Aggiungi(el.Value); // anche se con refusi: resta un CUP dichiarato
+            else if (!el.HasElements) foreach (var cup in Cup.Trova(el.Value)) Aggiungi(cup);
+        }
+
+        if (trovati.Count > 1) throw new InvalidOperationException(Cup.MessaggioPiuCup(trovati));
+        return trovati.Count == 1 ? trovati[0] : null;
     }
 }

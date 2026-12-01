@@ -42,8 +42,27 @@
                       SelectedItem="{Binding Filtro}" DisplayMemberPath="Testo"
                       Style="{StaticResource MaterialDesignOutlinedComboBox}"
                       materialDesign:HintAssist.Hint="Stato" />
-            <TextBlock Text="{Binding RiepilogoElenco}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                       Foreground="{StaticResource MutedBrush}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock Text="{Binding RiepilogoElenco}" VerticalAlignment="Center" Margin="0,0,16,0"
+                           Foreground="{StaticResource MutedBrush}" />
+                <!-- File che l'importazione ha scartato: si vedono (con il motivo) in una pagina a parte. Arancione se ce ne sono. -->
+                <Button Command="{Binding ApriScartiCommand}"
+                        ToolTip="File che l'importazione non ha potuto leggere, con il motivo">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource MaterialDesignOutlinedButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HaScarti}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="FileAlertOutline" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ScartiTesto}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </Grid>
 
         <Grid Margin="24,8,24,16">

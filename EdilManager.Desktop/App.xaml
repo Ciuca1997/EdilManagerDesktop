@@ -136,6 +136,9 @@
             <DataTemplate DataType="{x:Type vm:FornitoriViewModel}">
                 <views:FornitoriView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ScartiViewModel}">
+                <views:ScartiView />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:FornitoreDetailViewModel}">
                 <views:FornitoreDetailView />
             </DataTemplate>

@@ -1,0 +1,129 @@
+<UserControl x:Class="EdilManager.Desktop.Views.ScartiView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes">
+    <UserControl.Resources>
+        <Style x:Key="TestoACapo" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,6" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <Grid DockPanel.Dock="Top" Margin="16,12,24,12">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource MaterialDesignIconButton}" ToolTip="Indietro"
+                        Command="{Binding GoBackCommand}">
+                    <materialDesign:PackIcon Kind="ArrowLeft" />
+                </Button>
+                <TextBlock Text="Scarti" Style="{StaticResource PageTitle}" Margin="8,0,0,0" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,8,0"
+                        Command="{Binding EliminaTuttiCommand}"
+                        Visibility="{Binding HasItems, Converter={StaticResource BoolToVis}}"
+                        ToolTip="Elimina tutte le copie dagli scarti (gli originali non vengono toccati)">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="DeleteSweepOutline" VerticalAlignment="Center" />
+                        <TextBlock Text="Svuota" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource MaterialDesignOutlinedButton}"
+                        Command="{Binding ApriCartellaCommand}"
+                        ToolTip="{Binding CartellaTesto}">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon Kind="FolderOpenOutline" VerticalAlignment="Center" />
+                        <TextBlock Text="Apri cartella" Margin="8,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <Border DockPanel.Dock="Top" Height="1" Background="{StaticResource DividerBrush}" />
+
+        <Grid DockPanel.Dock="Top" Margin="24,12,24,0">
+            <TextBlock Text="File che l'importazione non ha potuto leggere. Sono copie: gli originali non vengono toccati."
+                       VerticalAlignment="Center" HorizontalAlignment="Left" FontSize="12"
+                       Foreground="{StaticResource MutedBrush}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding RiepilogoElenco}" VerticalAlignment="Center" Margin="0,0,16,0"
+                           Foreground="{StaticResource MutedBrush}" />
+                <TextBox Width="280" materialDesign:HintAssist.Hint="Cerca per file o motivo"
+                         Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Margin="24,8,24,16">
+            <ProgressBar IsIndeterminate="True" Style="{StaticResource MaterialDesignCircularProgressBar}"
+                         Width="40" Height="40" HorizontalAlignment="Center" VerticalAlignment="Center"
+                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+
+            <TextBlock Text="{Binding ErrorMessage, StringFormat=Errore: {0}}" HorizontalAlignment="Center"
+                       VerticalAlignment="Center" TextWrapping="Wrap"
+                       Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="Nessun file scartato." HorizontalAlignment="Center"
+                           Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="Qui compaiono i file XML/PDF che l'importazione delle fatture rifiuta, con il motivo: per esempio una fattura con più CUP, un PDF che non è una fattura o un file illeggibile."
+                           Margin="0,6,0,0" HorizontalAlignment="Center" FontSize="12" TextWrapping="Wrap" MaxWidth="560"
+                           TextAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+
+            <TextBlock Text="Nessun file corrisponde alla ricerca." HorizontalAlignment="Center"
+                       VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                       Visibility="{Binding NoResults, Converter={StaticResource BoolToVis}}" />
+
+            <DataGrid x:Name="Griglia" ItemsSource="{Binding Items}" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False"
+                      CanUserReorderColumns="False" HeadersVisibility="Column" SelectionMode="Single"
+                      SelectionUnit="FullRow" GridLinesVisibility="Horizontal" BorderThickness="0"
+                      Background="Transparent" RowBackground="Transparent"
+                      HorizontalGridLinesBrush="{StaticResource DividerBrush}">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                        <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick" />
+                        <Setter Property="Cursor" Value="Hand" />
+                        <Setter Property="ToolTip" Value="{Binding Suggerimento}" />
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="File" Binding="{Binding NomeFile}" Width="2*"
+                                        ElementStyle="{StaticResource TestoACapo}" />
+                    <DataGridTextColumn Header="Motivo dello scarto" Binding="{Binding Motivo}" Width="3*"
+                                        ElementStyle="{StaticResource TestoACapo}" />
+                    <DataGridTextColumn Header="Scartato il" Binding="{Binding DataTesto}" Width="140" />
+                    <DataGridTextColumn Header="Dimensione" Binding="{Binding DimensioneTesto}" Width="115"
+                                        HeaderStyle="{StaticResource RightHeader}"
+                                        ElementStyle="{StaticResource RightCell}"
+                                        CellStyle="{StaticResource RightCellContainer}" />
+                    <DataGridTemplateColumn Header="" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32"
+                                            Command="{Binding DataContext.ApriCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" ToolTip="Apri il file">
+                                        <materialDesign:PackIcon Kind="OpenInNew" Width="18" Height="18" />
+                                    </Button>
+                                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32"
+                                            Command="{Binding DataContext.MostraCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" ToolTip="Mostra nella cartella">
+                                        <materialDesign:PackIcon Kind="FolderSearchOutline" Width="18" Height="18" />
+                                    </Button>
+                                    <Button Style="{StaticResource MaterialDesignIconButton}" Width="32" Height="32"
+                                            Foreground="{StaticResource DangerBrush}"
+                                            Command="{Binding DataContext.EliminaCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" ToolTip="Elimina dagli scarti">
+                                        <materialDesign:PackIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+        </Grid>
+    </DockPanel>
+</UserControl>

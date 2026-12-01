@@ -30,9 +30,6 @@ public static class FatturaPdfParser
     private static readonly Regex QualsiasiData = new(Data, Opt);
     private static readonly Regex Scadenza =
         new(@"scadenza(?:\s+(?:pagamento|fattura))?\s*[:\-]?\s*" + Data, Opt);
-    // 15 caratteri: lettera, 2 cifre, lettera, 11 cifre. Ammessi "CUP n.", "CUP cantiere Nr", "CUP=", ecc.
-    private static readonly Regex Cup =
-        new(@"\bCUP\b(?:\s+(?:cantiere|n\.?|nr\.?|n°))*\s*[:=\-]?\s*([A-Z]\d{2}[A-Z]\d{11})\b", Opt);
     private static readonly Regex ModalitaPagamento = new(@"\b(MP\d{2})\b");
     private static readonly Regex FormaGiuridica =
         new(@"\b(s\.?\s?r\.?\s?l\.?s?|s\.?\s?p\.?\s?a\.?|s\.?\s?n\.?\s?c\.?|s\.?\s?a\.?\s?s\.?|s\.?\s?c\.?\s?a?\s?r?\.?\s?l?\.?|ditta|impresa|di\s+[A-Z][a-z]+\s+[A-Z][a-z]+)\b", Opt);
@@ -46,7 +43,8 @@ public static class FatturaPdfParser
     // Il PDF a volte spezza un importo su due righe: "12.000,0" e "0".
     private static readonly Regex ImportoSpezzato = new(@"(\d,\d)\s+(\d)(?=\s|$)");
     private static readonly decimal[] AliquoteIva = [0m, 4m, 5m, 10m, 22m];
-    private static readonly Regex AliquotaRiga = new(@"^(?:\d{1,2},\d{2}|N\d(?:\.\d)?)$", Opt);
+    // I codici natura (N1, N2.1...) sono sempre maiuscoli: "n1" minuscolo è testo della descrizione ("pz.288, n1").
+    private static readonly Regex AliquotaRiga = new(@"^(?:\d{1,2},\d{2}|N\d(?:\.\d)?)$", RegexOptions.CultureInvariant);
     // Quantità e prezzo unitario possono avere più di due decimali.
     private static readonly Regex NumeroRiga = new(@"^-?(?:\d{1,3}(?:\.\d{3}){1,5}|\d{1,15}),\d{1,8}$");
     private static readonly Regex Sconto = new(@"^[+-]?\d+(?:[.,]\d+)?%$");
@@ -78,7 +76,13 @@ public static class FatturaPdfParser
         var righe = testo.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var piatto = Regex.Replace(testo, @"\s+", " ");
 
-        return IsVisualizzazioneStandard(piatto) ? ParseVisualizzazione(righe, piatto) : ParseGenerico(righe, piatto, rigoroso);
+        // Prima di tutto: una fattura con più CUP diversi si scarta, qualunque cosa dica il resto del documento.
+        var cup = TrovaCup(piatto);
+
+        var (fornitore, fattura, _) = IsVisualizzazioneStandard(piatto)
+            ? ParseVisualizzazione(righe, piatto)
+            : ParseGenerico(righe, piatto, rigoroso);
+        return (fornitore, fattura, cup);
     }
 
     private static bool IsVisualizzazioneStandard(string piatto) =>
@@ -128,10 +132,17 @@ public static class FatturaPdfParser
             TotaleDocumento = totale!.Value,
             ModalitaPagamento = ModalitaPagamento.Match(piatto) is { Success: true } mp ? mp.Groups[1].Value : null,
             DataScadenzaPagamento = TrovaScadenza(piatto),
-            Righe = Righe(righe, riepilogo.Value.imponibile),
+            Righe = RigheSicure(righe, riepilogo.Value.imponibile),
         };
 
-        return (fornitore, fattura, TrovaCup(piatto));
+        return (fornitore, fattura, null);
+    }
+
+    // Le righe sono facoltative: un'anomalia nel loro testo non deve far rifiutare una fattura i cui totali sono già stati letti.
+    private static List<RigaFattura> RigheSicure(string[] righe, decimal imponibile)
+    {
+        try { return Righe(righe, imponibile); }
+        catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException) { return []; }
     }
 
     private static (Fornitore, Fattura, string?) ParseGenerico(string[] righe, string piatto, bool rigoroso)
@@ -172,7 +183,7 @@ public static class FatturaPdfParser
             DataScadenzaPagamento = TrovaScadenza(piatto),
         };
 
-        return (fornitore, fattura, TrovaCup(piatto));
+        return (fornitore, fattura, null);
     }
 
     private static void VerificaDatiMancanti(params (object? valore, string nome)[] campi)
@@ -490,8 +501,15 @@ public static class FatturaPdfParser
     private static DateOnly? TrovaScadenza(string testo) =>
         Scadenza.Match(testo) is { Success: true } s ? ParseData(s.Groups[1].Value) : null;
 
-    private static string? TrovaCup(string testo) =>
-        Cup.Match(testo) is { Success: true } c ? c.Groups[1].Value.ToUpperInvariant() : null;
+    // Il CUP può comparire in punti diversi (righe, note, intestazione), anche più volte: ripetuto è lo stesso CUP,
+    // ma due CUP diversi vuol dire più cantieri e la fattura si scarta. Si cerca ogni codice nel formato giusto,
+    // con o senza l'etichetta «CUP». CUP con refusi (14 o 16 caratteri) restano ignorati.
+    private static string? TrovaCup(string testo)
+    {
+        var trovati = Cup.Trova(testo);
+        if (trovati.Count > 1) throw new InvalidOperationException(Cup.MessaggioPiuCup(trovati));
+        return trovati.Count == 1 ? trovati[0] : null;
+    }
 
     private static DateOnly? ParseData(string valore)
     {

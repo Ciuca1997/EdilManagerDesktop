@@ -34,6 +34,8 @@ Questo file riassume lo stato del progetto ed è letto in automatico da Claude C
 
 Come funziona l'interfaccia:
 - Il menu a sinistra e la navigazione stanno in `MainViewModel` (`INavigationService`: `Push`/`Pop`).
+- Si è provato un contenitore a schede (Fatture | Fornitori | Scarti) ma non piaceva: la barra in alto è stata tolta. Fornitori è una voce di menu;
+  Scarti è una pagina aperta dal pulsante «Scarti (n)» nella schermata Fatture. Meglio non riproporre le schede.
 - Ogni ViewModel è collegato alla sua View con un `DataTemplate` in `App.xaml`: aggiungendo una schermata va aggiunto anche lì.
 - Le finestre di dialogo (form, conferme, messaggi) usano il `DialogHost` di MaterialDesign tramite `DialogService`.
 
@@ -77,6 +79,11 @@ Come funziona l'interfaccia:
   quantità senza prezzo (pizzeria), documenti incoerenti, e testo/importi intrecciati dal PDF al salto pagina (servirebbe
   l'estrazione con coordinate). Il PDF a volte stampa il totale di una riga a fondo pagina *prima* della riga: è gestito.
   Il CUP si accetta solo nel formato esatto (lettera, 2 cifre, lettera, 11 cifre): CUP con refusi del fornitore (14 o 16 caratteri) vengono ignorati.
+  **Più CUP diversi = fattura scartata** (`Cup.Trova` in Core, usato da `FatturaPdfParser.TrovaCup` e `FatturaPaParser.CupUnico`; lancia
+  `InvalidOperationException`, quindi compare tra gli scarti con il motivo). Il CUP può stare in più punti (righe, note, causale, `CodiceCUP` di
+  ordini/contratti/convenzioni nell'XML, `AltriDatiGestionali`) e ripetuto è lo stesso CUP. Si cerca ogni codice nel formato giusto, con o senza
+  l'etichetta «CUP» (un `CIG: H38I...` scritto nel formato di un CUP conta come CUP); può essere attaccato ad altro testo (`CUP:H93E...Tipo`,
+  `CUP H43E..____`). Sui 631 PDF reali (`Downloads\Fornitori`) ne scarta 2 (Demetra, Edilizia Vecchi); i CUP con refusi non entrano nel conteggio.
   Se P.IVA, numero, data o totale non si trovano il file è rifiutato. Per i PDF l'anagrafica di un fornitore già presente non viene sovrascritta.
   Attenzione: la P.IVA dell'azienda stessa compare come cessionario in ogni fattura, per questo nel percorso standard si legge solo il blocco del cedente.
 - **Azienda** (`Azienda` nel database, una sola riga; `AziendaService`, `AziendaFormViewModel`): ragione sociale (obbligatoria), P.IVA con controllo
@@ -121,6 +128,17 @@ Come funziona l'interfaccia:
   (`;`, virgola decimale, BOM; note di credito in negativo; colonna «File esportato» sì/no). Non sovrascrive mai: file identico = già a posto,
   file diverso con lo stesso nome = suffisso ` (2)`. Senza archivio impostato si può esportare solo il riepilogo. Cartella di apertura della scelta:
   `Impostazioni.CartellaEsportazione`.
+- **Scarti** (pagina con «indietro» aperta dal pulsante «Scarti (n)» nella riga del filtro della schermata Fatture, arancione se ce ne sono; il numero
+  si aggiorna a ogni `ReloadAsync` di `FattureViewModel`, quindi dopo un'importazione e al ritorno dalla pagina; `ScartiViewModel`/`ScartiView`, `ScartiService`): ogni file che l'importazione rifiuta (`Scartata`: non è una fattura,
+  più CUP, importi incoerenti...) o non riesce a leggere (`Errore`, motivo con prefisso «Errore durante la lettura») viene **copiato** (gli originali non si toccano
+  mai) in `<cartella dati>\scarti\` (fissa, `AppPaths.ScartiDirectory`; non cambia con l'archivio fatture e il reset dei dati non la tocca). Per ogni file c'è
+  `scarti\info\<nome file>.json` con motivo, data, tipo (scarto/errore) e percorso di origine. Il file si riconosce dal **contenuto (SHA-256)**: scartarlo di
+  nuovo aggiorna motivo e data senza doppioni; due file diversi con lo stesso nome prendono il suffisso ` (2)`. Un file già dentro la cartella scarti non viene
+  ricopiato. Se un file scartato viene poi importato (o è già presente), esce da solo dall'elenco (`RimuoviSeImportato`: serve dopo un miglioramento del
+  parser). La registrazione parte da `FatturaService.ImportaElencoAsync` e non fa mai fallire l'import: se la copia non riesce c'è un avviso nel riepilogo
+  (`AvvisiScarti`) e in `error.log`. La pagina mostra file, motivo (a capo), data, dimensione, con ricerca; per riga: Apri (anche doppio clic), Mostra nella cartella,
+  Elimina (conferma; cancella solo la copia); in alto «Svuota» e «Apri cartella». File cancellati a mano dalla cartella spariscono dall'elenco.
+  Il riepilogo dell'importazione rimanda a questa pagina. Provato sul percorso vero dell'import (cartella mista in database temporaneo) e pilotando l'app con UI Automation.
 - **Cantieri:** elenco con CUP e numero di fatture, ricerca per CUP o nome, rinomina (matita). Si creano da soli importando fatture con un CUP.
   **Nome dei nuovi cantieri:** un CUP mai visto crea un cantiere che si chiama come il CUP; a fine importazione (`FattureViewModel.NominaNuoviCantieriAsync`)
   compare un dialogo per ognuno (`NuovoCantiereViewModel`) con la fattura in cui è stato trovato (fornitore, numero, data, totale, prima riga) e il campo

@@ -86,4 +86,6 @@ public class ImportCartellaResult
     public List<FileScartato> Scartati { get; } = [];
     // Problemi imprevisti (file illeggibile, errore del database).
     public List<FileScartato> Errori { get; } = [];
+    // Scarti e errori di cui non è stato possibile salvare la copia nella cartella degli scarti.
+    public List<FileScartato> AvvisiScarti { get; } = [];
 }

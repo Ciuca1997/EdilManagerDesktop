@@ -65,6 +65,7 @@ public partial class App : Application
         sc.AddSingleton<PresenzaService>();
         sc.AddSingleton(new ImpostazioniService(Path.Combine(AppPaths.DataDirectory, "settings.json")));
         sc.AddSingleton<ArchivioFatture>();
+        sc.AddSingleton(new ScartiService(AppPaths.ScartiDirectory));
         sc.AddSingleton<CantiereService>();
         sc.AddSingleton<FornitoreService>();
         sc.AddSingleton<AziendaService>();
@@ -86,7 +87,7 @@ public partial class App : Application
         sc.AddTransient<FattureViewModel>();
         sc.AddTransient<PresenzeViewModel>();
         sc.AddTransient<FornitoriViewModel>();
-        sc.AddTransient<ImpostazioniViewModel>();
+        sc.AddTransient<ScartiViewModel>();        sc.AddTransient<ImpostazioniViewModel>();
         sc.AddTransient<CantieriViewModel>();
         sc.AddSingleton<MainWindow>();
 

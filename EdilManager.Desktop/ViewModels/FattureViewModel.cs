@@ -53,12 +53,14 @@ public partial class FattureViewModel : ObservableObject, IReloadable
     private readonly CantiereFatture _cantieriFatture;
     private readonly CantiereService _cantieri;
     private readonly EsportaFattureService _esporta;
+    private readonly ScartiService _scarti;
     private List<FatturaListDto> _tutte = [];
 
     public FattureViewModel(FatturaService service, DialogService dialogs, INavigationService nav, IServiceProvider services,
         ImpostazioniService impostazioni, StatoFatture stati, CantiereFatture cantieriFatture, CantiereService cantieri,
-        EsportaFattureService esporta)
+        EsportaFattureService esporta, ScartiService scarti)
     {
+        _scarti = scarti;
         _esporta = esporta;
         _stati = stati;
         _cantieriFatture = cantieriFatture;
@@ -74,6 +76,18 @@ public partial class FattureViewModel : ObservableObject, IReloadable
     }
 
     public ObservableCollection<FatturaRow> Rows { get; } = [];
+
+    // File scartati dall'importazione, da guardare nella pagina «Scarti»: il numero sta sul pulsante.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScartiTesto), nameof(HaScarti))]
+    private int _scartiConteggio;
+
+    public string ScartiTesto => ScartiConteggio == 0 ? "Scarti" : $"Scarti ({ScartiConteggio})";
+    public bool HaScarti => ScartiConteggio > 0;
+
+    // La pagina Scarti si apre sopra questa, con «indietro»: tornando, ReloadAsync aggiorna anche il numero.
+    [RelayCommand]
+    private void ApriScarti() => _nav.Push(_services.GetRequiredService<ScartiViewModel>());
 
     // «Da pagare» comprende le scadute (che sono da pagare con la scadenza passata).
     public IReadOnlyList<FiltroStato> Filtri { get; } =
@@ -190,6 +204,7 @@ public partial class FattureViewModel : ObservableObject, IReloadable
         {
             _tutte = await _service.GetAllAsync();
             Applica();
+            ScartiConteggio = await Task.Run(_scarti.Conteggio);
         }
         catch (Exception ex)
         {
@@ -348,6 +363,7 @@ public partial class FattureViewModel : ObservableObject, IReloadable
 
         AppLog.Trace($"IMPORT {(risultato.Annullata ? "annullato" : "completato")}: elaborati {risultato.Elaborati} di {risultato.Totale}, " +
                      $"importate {risultato.Importate}, già presenti {risultato.Duplicate}, scartati {risultato.Scartati.Count}, errori {risultato.Errori.Count}");
+        foreach (var a in risultato.AvvisiScarti) AppLog.Error($"SCARTI copia non riuscita per {a.File}: {a.Motivo}");
         await _dialogs.MessageAsync(risultato.Annullata ? "Importazione annullata" : "Importazione completata", Riepilogo(risultato));
         await NominaNuoviCantieriAsync(risultato.NuoviCantieri);
     }
@@ -426,7 +442,15 @@ public partial class FattureViewModel : ObservableObject, IReloadable
             foreach (var d in dettagli) testo.AppendLine($"{d.File}: {d.Motivo}");
             if (r.Errori.Count + r.Scartati.Count > dettagli.Count)
                 testo.AppendLine("…");
-            testo.Append($"Elenco completo in: {AppPaths.TraceLogFile}");
+            testo.Append("Li trovi tutti, con il motivo, nella pagina «Scarti» (pulsante in alto, sopra l'elenco delle fatture): da lì puoi aprirli o eliminarli.");
+        }
+
+        if (r.AvvisiScarti.Count > 0)
+        {
+            testo.AppendLine().AppendLine().AppendLine(
+                $"Attenzione: per {r.AvvisiScarti.Count} file scartati non è stato possibile salvare la copia nella pagina «Scarti».");
+            testo.AppendLine($"{r.AvvisiScarti[0].File}: {r.AvvisiScarti[0].Motivo}");
+            testo.Append($"Dettagli in: {AppPaths.TraceLogFile}");
         }
         return testo.ToString();
     }

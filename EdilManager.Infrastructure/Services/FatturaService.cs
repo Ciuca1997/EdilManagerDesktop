@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EdilManager.Infrastructure.Services;
 
-public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, ArchivioFatture archivio)
+public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, ArchivioFatture archivio, ScartiService scarti)
 {
     public async Task<List<FatturaListDto>> GetAllAsync(CancellationToken ct = default)
     {
@@ -225,6 +225,18 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
             {
                 (esito, motivo, eccezione) = (EsitoImport.Errore, ex.Message, ex);
             }
+
+            // Ogni file scartato (o non leggibile) finisce nella cartella degli scarti, con il motivo; un file che invece
+            // si importa (o è già presente) smette di essere uno scarto. Lettura e copia dei file fuori dal thread dell'interfaccia.
+            var motivoScarto = esito == EsitoImport.Errore ? $"Errore durante la lettura: {motivo}" : motivo;
+            var avvisoScarti = await Task.Run(() =>
+            {
+                if (esito is EsitoImport.Scartata or EsitoImport.Errore)
+                    return scarti.Registra(percorso, motivoScarto!, errore: esito == EsitoImport.Errore);
+                scarti.RimuoviSeImportato(percorso);
+                return null;
+            }, CancellationToken.None);
+            if (avvisoScarti is not null) risultato.AvvisiScarti.Add(new FileScartato(nome, avvisoScarti));
 
             switch (esito)
             {
