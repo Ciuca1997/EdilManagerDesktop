@@ -212,7 +212,9 @@ public partial class PresenzeViewModel : ObservableObject, IReloadable
 
             var mese = $"{Formats.NomeMese(Mese).ToLower(Formats.Italian)} {Anno}";
             var azienda = (await _azienda.GetAsync())?.RagioneSociale;
-            var pdf = await _presenze.EsportaMeseAsync(Anno, Mese, null, FormatoExport.Pdf);
+            // La generazione del PDF non deve bloccare la finestra: si fa fuori dal thread dell'interfaccia.
+            var (anno, numeroMese) = (Anno, Mese);
+            var pdf = await Task.Run(() => _presenze.EsportaMeseAsync(anno, numeroMese, null, FormatoExport.Pdf));
 
             var form = await InviaMailViewModel.CreaAsync(_posta, _contatti, _dialogs, FunzioniPosta.PresenzeMensili,
                 "Invia le presenze del mese",

@@ -233,7 +233,7 @@ public partial class ImpostazioniViewModel : ObservableObject
     {
         ErrorMessage = null;
         if (!await _dialogs.ConfirmAsync("Reset dei dati",
-                "Verranno cancellati TUTTI i dati (dipendenti, presenze, fatture, fornitori, cantieri, azienda).\n\n" +
+                "Verranno cancellati TUTTI i dati (dipendenti, presenze, fatture, fornitori, cantieri, contatti, azienda).\n\n" +
                 "Le impostazioni e i file nelle cartelle (archivio fatture, importazioni, esportazioni) non vengono toccati. " +
                 "Prima del reset si salva una copia del database nella cartella dei backup, da cui potrai ripristinarlo.\n\n" +
                 "L'app si riavvierà. Vuoi continuare?",

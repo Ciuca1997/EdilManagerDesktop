@@ -89,8 +89,10 @@ public partial class PostaImpostazioniViewModel : ObservableObject
         NomeMittente = c.NomeMittente ?? string.Empty;
         Utente = c.Utente ?? string.Empty;
         Server = c.Server ?? string.Empty;
-        Porta = c.Porta.ToString();
+        // Prima la sicurezza, poi la porta: cambiare la sicurezza porta con sé la porta più comune (OnSicurezzaChanged) e
+        // sovrascriverebbe quella salvata (per esempio STARTTLS con una porta 465 personalizzata).
         Sicurezza = OpzioniSicurezza.First(o => o.Valore == c.Sicurezza);
+        Porta = c.Porta.ToString();
         PasswordSalvata = c.HasPassword;
         HaConfigurazione = c.HasPassword || !string.IsNullOrEmpty(c.IndirizzoMittente);
     }
