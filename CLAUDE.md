@@ -204,17 +204,18 @@ Come funziona l'interfaccia:
   un fornitore apre il dettaglio; la matita di un fornitore modifica solo email e telefono (`RecapitiFornitoreViewModel`). I fornitori non si
   eliminano da qui. Email controllata da `Contatti.EmailValida` (Core): una sola, con dominio e punto, senza spazi.
   **Invio mail dall'app** (concordato in tre passi; il gestore è **Libero**, webmail: quindi **SMTP diretto con MailKit**, non bozza `.eml` né `mailto:`
-  che non allega). **Fatti tutti e tre i passi (rubrica, posta, invio delle presenze); manca solo la prima prova con l'account Libero vero.**
+  che non allega). **Fatti tutti e tre i passi (rubrica, posta, invio delle presenze); l'invio di una mail con allegato dall'account Libero vero è stato provato dall'utente (3 dicembre 2026) e funziona.**
   - *Passo 2, scheda «Posta elettronica» in Impostazioni* (`PostaImpostazioniViewModel`, `PostaService`, `PostaImpostazioni`): indirizzo mittente, nome
     mostrato, password, e in un riquadro richiudibile server, porta, sicurezza (SSL/TLS 465 o STARTTLS 587) e utente; i valori iniziali sono quelli di
-    Libero (`smtp.libero.it:465`, da verificare con la prima prova vera). Stanno in `settings.json` (`Impostazioni.Posta`); la **password è cifrata con DPAPI**
+    Libero (`smtp.libero.it:465`, confermati dall'invio vero). Stanno in `settings.json` (`Impostazioni.Posta`); la **password è cifrata con DPAPI**
     (`ProtezioneSegreti`, utente di Windows corrente, mai in chiaro nel file né rimostrata nell'interfaccia) e se il file arriva da un altro PC/utente si
     chiede di reinserirla. «Salva», «Invia mail di prova» (spedisce al mittente stesso con i dati del modulo, anche non salvati) e «Rimuovi». Gli errori di
     rete e del server tornano come `InvalidOperationException` con messaggi leggibili (password rifiutata → «password per app» se c'è l'autenticazione a
     due fattori, certificato, porta, destinatario rifiutato...). `PostaService.InviaAsync(MessaggioPosta)` è l'API per il resto dell'app (destinatari, oggetto,
     testo, allegati come byte); il costruttore con `Func<SmtpClient>` serve solo alle prove (server finto con certificato autofirmato).
-    **Non provato con Libero vero** (nessuna credenziale) né con STARTTLS: provati con un server SMTP finto in TLS (messaggio, allegato byte per byte, login giusto/
-    sbagliato, destinatario rifiutato, server spento, certificato non fidato).
+    **Provato con Libero vero** dall'utente (SSL/TLS, porta 465, mail con allegato inviata e arrivata). **Mai provato con STARTTLS** (porta 587). Nelle prove
+    automatiche si usa un server SMTP finto in TLS (messaggio, allegato byte per byte, login giusto/sbagliato, destinatario rifiutato, server spento,
+    certificato non fidato, connessione che cade dopo i dati).
   - *Passo 3, invio delle presenze:* pulsante «Invia» nella schermata Presenze (accanto a «Esporta», `PresenzeViewModel.InviaAsync`): se la posta non è
     configurata lo dice (rimanda a Impostazioni), altrimenti genera **un solo PDF** del mese con tutti i dipendenti (`PresenzaService.EsportaMeseAsync`, tutti i
     cantieri) e apre il **dialogo di invio** (`InviaMailViewModel`/`InviaMailView`, riutilizzabile): mittente, destinatario, oggetto e testo già scritti (con il nome
