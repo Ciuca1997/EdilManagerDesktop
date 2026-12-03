@@ -89,6 +89,18 @@
                 </Setter>
             </Style>
 
+            <!-- Lo stile delle intestazioni di MaterialDesign prende bordo e spessore dalla griglia con un binding «al DataGrid antenato». Le
+                 intestazioni create dopo aver ricostruito le colonne (Presenze, a ogni cambio di mese) lo applicano prima di avere un genitore e
+                 il binding falliva: un centinaio di errori nella finestra Output di Visual Studio, senza effetti visibili. Qui i due valori sono
+                 fissi, uguali a quelli di tutte le griglie dell'app (solo linee orizzontali, colore DividerBrush); le Presenze, che hanno anche
+                 le linee verticali, li impostano da sole nelle loro intestazioni (PresenzeView.xaml.cs). Va prima di RightHeader, che ne eredita.
+                 Si basa sul nome esplicito dello stile di MaterialDesign: con {x:Type DataGridColumnHeader} (come RightHeader) dentro lo stesso
+                 dizionario non lo ritrovava, e le intestazioni perdevano padding e altezza. -->
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource MaterialDesignDataGridColumnHeader}">
+                <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+                <Setter Property="BorderThickness" Value="0,0,0,1" />
+            </Style>
+
             <Style x:Key="RightHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
                 <Setter Property="HorizontalContentAlignment" Value="Right" />
             </Style>

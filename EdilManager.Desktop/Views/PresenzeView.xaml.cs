@@ -47,9 +47,16 @@ public partial class PresenzeView : UserControl
         var centrato = new Style(typeof(TextBlock));
         centrato.Setters.Add(new Setter(HorizontalAlignmentProperty, HorizontalAlignment.Center));
         centrato.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Center));
-        // Intestazioni dei giorni strette e centrate: con il margine predefinito i numeri a due cifre verrebbero tagliati.
-        var intestazioneGiorno = new Style(typeof(DataGridColumnHeader),
+        // Base di tutte le intestazioni. Lo stile di MaterialDesign prende bordo e spessore dalla griglia con un binding «al DataGrid antenato»,
+        // ma le intestazioni create dopo un cambio di mese lo applicano prima di essere inserite nella griglia: il binding falliva
+        // (un centinaio di errori nella finestra Output a ogni cambio di mese, senza effetti visibili). Qui i due valori sono scritti
+        // direttamente, uguali a quelli che il binding dava per questa griglia (GridLinesVisibility="All": linee a destra e in basso).
+        var intestazioneBase = new Style(typeof(DataGridColumnHeader),
             (Style)Application.Current.FindResource(typeof(DataGridColumnHeader)));
+        intestazioneBase.Setters.Add(new Setter(Control.BorderBrushProperty, Griglia.HorizontalGridLinesBrush));
+        intestazioneBase.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 1, 1)));
+        // Intestazioni dei giorni strette e centrate: con il margine predefinito i numeri a due cifre verrebbero tagliati.
+        var intestazioneGiorno = new Style(typeof(DataGridColumnHeader), intestazioneBase);
         intestazioneGiorno.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
         intestazioneGiorno.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Center));
         var modifica = new Style(typeof(TextBox));
@@ -61,12 +68,15 @@ public partial class PresenzeView : UserControl
         Griglia.Columns.Add(new DataGridTextColumn
         {
             Header = "Dipendente", Binding = new Binding(nameof(RigaPresenze.Nome)), IsReadOnly = true, Width = 190,
+            HeaderStyle = intestazioneBase,
         });
 
         // I totali stanno subito dopo il nome (e restano fermi quando si scorre tra i giorni).
         var destra = (Style)Application.Current.FindResource("RightCell");
         var destraCella = (Style)Application.Current.FindResource("RightCellContainer");
-        var intestazioneDestra = (Style)Application.Current.FindResource("RightHeader");
+        // Come «RightHeader» di App.xaml (allineata a destra), ma sopra la base senza binding al DataGrid.
+        var intestazioneDestra = new Style(typeof(DataGridColumnHeader), intestazioneBase);
+        intestazioneDestra.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Right));
         Griglia.Columns.Add(new DataGridTextColumn
         {
             Header = "Ord.", Binding = new Binding(nameof(RigaPresenze.TotOrd)) { Mode = BindingMode.OneWay }, IsReadOnly = true,
