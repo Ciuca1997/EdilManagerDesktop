@@ -21,7 +21,8 @@ Questo file riassume lo stato del progetto ed è letto in automatico da Claude C
 - Interfaccia con MaterialDesignThemes 5.4.0
 - EF Core 9 + SQLite, un `IDbContextFactory` (contesti di vita breve, uno per operazione)
 - Aggiornamenti con Velopack 1.2.161 (il tool `vpk` nel workflow è fissato alla stessa versione)
-- Nel progetto Infrastructure ci sono anche MailKit (import PEC), QuestPDF (export presenze) e PdfPig (lettura fatture PDF)
+- Nel progetto Infrastructure ci sono anche MailKit (import PEC e invio posta SMTP), QuestPDF (export presenze), PdfPig (lettura fatture PDF) e
+  `System.Security.Cryptography.ProtectedData` (DPAPI, per la password della posta: le classi che la usano hanno `[SupportedOSPlatform("windows")]`)
 
 ## Struttura
 
@@ -185,8 +186,40 @@ Come funziona l'interfaccia:
   Doppio clic sulla riga apre il **dettaglio** (`CantiereDetailViewModel`, `CantiereService.GetByIdAsync`): CUP, totale fatturato,
   riepilogo per fornitore, elenco fatture e pulsante «Rinomina».
 - **Fornitori** (voce di menu tra Fatture e Cantieri): elenco con nome, P.IVA e numero di fatture, ricerca per nome o P.IVA.
-  Doppio clic apre il **dettaglio** in sola lettura (`FornitoreDetailViewModel`, `FornitoreService`): anagrafica, totale e fatture.
-  I fornitori non sono modificabili.
+  Doppio clic apre il **dettaglio** (`FornitoreDetailViewModel`, `FornitoreService`): anagrafica, totale e fatture.
+  Dei fornitori si modificano solo **email e telefono** (pulsante «Modifica email e telefono», `FornitoreService.AggiornaContattiAsync`);
+  il resto viene dalle fatture. Ciò che si scrive a mano resta (`Fornitore.ContattoModificato`): l'importazione non lo sovrascrive,
+  nemmeno se lo si svuota. Se non è stato toccato a mano, un XML aggiorna email e telefono (se il file li ha, mai con valori vuoti)
+  e un PDF li completa solo se mancavano (`PecImportService.Scegli`). Il telefono si legge dal cedente di XML (`Contatti/Telefono`) e PDF.
+- **Contatti** (voce di menu dopo Cantieri, `ContattiViewModel`/`ContattiView`, `ContattoService`): rubrica con i **contatti inseriti a mano**
+  (`Contatto`: nome, ruolo, email, telefono, note; es. il commercialista) e i **fornitori** (quelli con fatture ricevute, con email e telefono
+  letti dalle fatture) nello stesso elenco, con filtro «Tutti / Miei contatti / Fornitori» e ricerca. Doppio clic: un contatto si modifica,
+  un fornitore apre il dettaglio; la matita di un fornitore modifica solo email e telefono (`RecapitiFornitoreViewModel`). I fornitori non si
+  eliminano da qui. Email controllata da `Contatti.EmailValida` (Core): una sola, con dominio e punto, senza spazi.
+  **Invio mail dall'app** (concordato in tre passi; il gestore è **Libero**, webmail: quindi **SMTP diretto con MailKit**, non bozza `.eml` né `mailto:`
+  che non allega). **Fatti tutti e tre i passi (rubrica, posta, invio delle presenze); manca solo la prima prova con l'account Libero vero.**
+  - *Passo 2, scheda «Posta elettronica» in Impostazioni* (`PostaImpostazioniViewModel`, `PostaService`, `PostaImpostazioni`): indirizzo mittente, nome
+    mostrato, password, e in un riquadro richiudibile server, porta, sicurezza (SSL/TLS 465 o STARTTLS 587) e utente; i valori iniziali sono quelli di
+    Libero (`smtp.libero.it:465`, da verificare con la prima prova vera). Stanno in `settings.json` (`Impostazioni.Posta`); la **password è cifrata con DPAPI**
+    (`ProtezioneSegreti`, utente di Windows corrente, mai in chiaro nel file né rimostrata nell'interfaccia) e se il file arriva da un altro PC/utente si
+    chiede di reinserirla. «Salva», «Invia mail di prova» (spedisce al mittente stesso con i dati del modulo, anche non salvati) e «Rimuovi». Gli errori di
+    rete e del server tornano come `InvalidOperationException` con messaggi leggibili (password rifiutata → «password per app» se c'è l'autenticazione a
+    due fattori, certificato, porta, destinatario rifiutato...). `PostaService.InviaAsync(MessaggioPosta)` è l'API per il resto dell'app (destinatari, oggetto,
+    testo, allegati come byte); il costruttore con `Func<SmtpClient>` serve solo alle prove (server finto con certificato autofirmato).
+    **Non provato con Libero vero** (nessuna credenziale) né con STARTTLS: provati con un server SMTP finto in TLS (messaggio, allegato byte per byte, login giusto/
+    sbagliato, destinatario rifiutato, server spento, certificato non fidato).
+  - *Passo 3, invio delle presenze:* pulsante «Invia» nella schermata Presenze (accanto a «Esporta», `PresenzeViewModel.InviaAsync`): se la posta non è
+    configurata lo dice (rimanda a Impostazioni), altrimenti genera **un solo PDF** del mese con tutti i dipendenti (`PresenzaService.EsportaMeseAsync`, tutti i
+    cantieri) e apre il **dialogo di invio** (`InviaMailViewModel`/`InviaMailView`, riutilizzabile): mittente, destinatario, oggetto e testo già scritti (con il nome
+    dell'azienda) ma modificabili, allegato con «Apri» per controllarlo prima (copia temporanea ripulita alla chiusura), «Invia» / «Annulla» (durante l'invio
+    diventa «Interrompi»). I destinatari sono i contatti **con un'email valida** (prima quelli manuali, poi i fornitori: `ContattoService.GetDestinatariAsync`).
+    **Ultimo destinatario per funzione:** ogni funzione ha un codice (`FunzioniPosta`, es. `PresenzeMensili`) e la tabella `UltimiDestinatari` (database, non
+    `settings.json`: viaggia con i backup) ricorda a chi si è spedito per ultimo; la prima volta si sceglie (nessuna preselezione), poi viene riproposto e, se lo si
+    cambia, dalla volta dopo vale il nuovo. Si ricorda solo a invio riuscito; se il contatto è eliminato o perde l'email il suggerimento sparisce da solo.
+    Per una nuova funzione basta un nuovo codice in `FunzioniPosta` e una chiamata a `InviaMailViewModel.CreaAsync`. La PEC per ora non interessa. Altri usi
+    possibili: esportazione fatture al commercialista, «Scrivi al fornitore» dal dettaglio fattura.
+    Provato con il server SMTP finto: PDF allegato identico, destinatario ricordato e cambiato, invio fallito che lascia il dialogo aperto senza ricordare nulla,
+    nessun contatto con email; nell'app vera: pulsante nelle Presenze, dialogo (prima volta e destinatario ricordato) e avviso di posta non configurata.
 - **Navigazione tra dettagli:** `DetailOpener` (servizio) apre fattura, fornitore o cantiere da qualsiasi schermata con «indietro».
   Nel dettaglio fattura fornitore e cantiere sono collegamenti; nelle liste dei dettagli il doppio clic apre la fattura.
   I totali di cantieri e fornitori sottraggono le note di credito (TD04, TD08: `Documenti.ConSegno`), che nelle liste si
@@ -257,6 +290,29 @@ Cose da ricordare:
   `FatturaService.ImportaElencoAsync`), altrimenti su cartelle grandi o di rete blocca la finestra e il pulsante «Annulla».
 - Il riepilogo IVA del parser (`FatturaPdfParser.Riepilogo`) è una ricerca ricorsiva con tetto di 200.000 passi: senza, un blocco anomalo
   (per esempio pieno di zeri) crescerebbe in modo esponenziale. Gli importi accettati hanno al massimo 15 cifre intere (oltre andrebbe in overflow).
+- **Provare l'interfaccia con UI Automation sullo schermo dell'utente**: lo schermo è condiviso con le altre sue finestre (editor, un altro programma, il terminale di
+  Claude Code), che possono finire davanti all'app. I clic con `mouse_event` usano coordinate assolute e possono colpire un'altra finestra: preferire i pattern UIA
+  (`InvokePattern`, `SelectionItemPattern`, `ValuePattern`) e fotografare con `PrintWindow`; se serve il mouse, controllare prima con `AutomationElement.FromPoint`
+  che il punto appartenga al processo dell'app. **Mai `CopyFromScreen`**: copia ciò che c'è sullo schermo, comprese le finestre private dell'utente (browser, client
+  SQL...), e la finestra dell'app può non essere dove dice UIA (più monitor). **I dialoghi di MaterialDesign** stanno in una finestra Popup trasparente che
+  `PrintWindow` non cattura (la foto mostra solo il velo scuro): si verificano con UIA, cercando per nome i testi e leggendo valore e `IsEnabled` (il dialogo si trova
+  anche partendo da `RootElement` filtrando per `ProcessId`). Non scrivere mai con `SendKeys` (va alla finestra attiva, che potrebbe essere il terminale). Gli script `.ps1` non vengono letti come UTF-8: niente lettere accentate nel codice (usare `[char]0x00F9`). Per far partire l'app
+  da uno script usare `Start-Process` (con `Process.Start` l'app tiene aperto l'output e il comando non termina).
+- **Errori di binding nella finestra Output di Visual Studio** (`System.Windows.Data Error`): per cercarli senza guardare lo schermo basta un programma usa e getta che
+  crea le viste fuori schermo (`Left = -30000`, ruota `App.BuildServices` con reflection, `new App().InitializeComponent()`) con un `TraceListener` su
+  `PresentationTraceSources.DataBindingSource` (livello `Warning`); includere un binding sbagliato apposta per verificare che l'ascolto funzioni, simulare le
+  interazioni (cambio mese, filtri, tendine aperte) perché molti errori nascono solo allora, e controllare che ogni vista si sia materializzata.
+  **Risolto (era preesistente):** in Presenze, a ogni cambio di mese, ~100 messaggi `Error 4: Cannot find source for binding ... AncestorType=DataGrid ...
+  HorizontalGridLinesBrush / GridLinesVisibility ... DataGridColumnHeader` (nel pannello «Errori di binding» di Visual Studio: due righe con conteggio = numero di
+  colonne). Le colonne si ricostruiscono nel code-behind (`Columns.Clear()` + `Add`) e le intestazioni nuove applicavano lo **stile implicito** di MaterialDesign
+  (che lega bordo e spessore al `DataGrid` antenato) prima di avere un genitore. Metterci sopra un `HeaderStyle` non basta: lo stile implicito si applica comunque prima.
+  Correzione: in `App.xaml` uno stile implicito per `DataGridColumnHeader` con `BorderBrush` = `DividerBrush` e `BorderThickness` = `0,0,0,1` (uguali a tutte le
+  griglie dell'app, che hanno `GridLinesVisibility="Horizontal"`); le Presenze (linee anche verticali, `0,0,1,1`) li impostano nelle loro intestazioni
+  (`PresenzeView.xaml.cs`). **Attenzione:** quello stile deve basarsi su `{StaticResource MaterialDesignDataGridColumnHeader}`; con `{x:Type DataGridColumnHeader}`,
+  nello stesso dizionario, non ritrova lo stile MaterialDesign e le intestazioni perdono padding e altezza (da 16,10 / 38 a 0 / 18). Una griglia nuova con altre
+  linee dovrà impostare da sé bordo e spessore delle intestazioni. Verificato misurando le intestazioni di tutte le griglie prima e dopo (identiche) e a zero messaggi.
+  **Non fidarsi delle foto per confrontare l'aspetto**: `PrintWindow` su una finestra fuori schermo restituisce un'immagine vuota (due foto vuote risultano «identiche»);
+  misurare le proprietà (`BorderThickness`, `Padding`, `ActualHeight`...) di un campione di elementi.
 - Se si modifica il codice dal terminale (Git Bash), `sed -i` toglie i backslash dalle espressioni regolari e `\x27` non è un apostrofo
   dentro un file: per il codice con regex o apostrofi usare lo strumento di modifica dei file e ricontrollare il risultato.
 
