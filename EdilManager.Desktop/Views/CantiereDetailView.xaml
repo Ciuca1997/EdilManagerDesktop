@@ -79,11 +79,11 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Fornitore" Binding="{Binding Denominazione}" Width="*" />
-                            <DataGridTextColumn Header="Fatture" Binding="{Binding Fatture}" Width="80"
+                            <DataGridTextColumn Header="Fatture" Binding="{Binding Fatture}" SortMemberPath="FattureOrdine" Width="80"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />
-                            <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" Width="130"
+                            <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" SortMemberPath="TotaleOrdine" Width="130"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />
@@ -109,15 +109,15 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Dipendente" Binding="{Binding Dipendente}" Width="*" />
-                            <DataGridTextColumn Header="Giorni" Binding="{Binding Giorni}" Width="70"
+                            <DataGridTextColumn Header="Giorni" Binding="{Binding Giorni}" SortMemberPath="GiorniOrdine" Width="70"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />
-                            <DataGridTextColumn Header="Ore ord." Binding="{Binding OreOrdinarie}" Width="90"
+                            <DataGridTextColumn Header="Ore ord." Binding="{Binding OreOrdinarie}" SortMemberPath="OreOrdinarieOrdine" Width="90"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />
-                            <DataGridTextColumn Header="Straord." Binding="{Binding OreStraordinarie}" Width="90"
+                            <DataGridTextColumn Header="Straord." Binding="{Binding OreStraordinarie}" SortMemberPath="OreStraordinarieOrdine" Width="90"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />
@@ -148,15 +148,15 @@
                         </Style>
                     </DataGrid.RowStyle>
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="120" />
+                        <DataGridTextColumn Header="Data" Binding="{Binding Data}" SortMemberPath="DataOrdine" Width="120" />
                         <DataGridTextColumn Header="Numero" Binding="{Binding Numero}" Width="130" />
                         <DataGridTextColumn Header="Fornitore" Binding="{Binding Fornitore}" Width="*" />
                         <DataGridTextColumn Header="Tipo" Binding="{Binding Tipo}" Width="70" />
-                        <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" Width="130"
+                        <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" SortMemberPath="TotaleConSegno" Width="130"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />
-                        <DataGridTextColumn Header="Scadenza" Binding="{Binding Scadenza}" Width="110" />
+                        <DataGridTextColumn Header="Scadenza" Binding="{Binding Scadenza}" SortMemberPath="ScadenzaOrdine" Width="110" />
                         <DataGridTextColumn Header="Stato" Binding="{Binding StatoTesto}" Width="150"
                                             ElementStyle="{StaticResource StatoFatturaText}" />
                     </DataGrid.Columns>

@@ -31,6 +31,14 @@ public sealed class FatturaRow(FatturaListDto dto, int giorniScadenza, DateOnly 
             ? s.ToString("dd/MM/yyyy")
             : Pagamenti.ScadenzaEffettiva(null, dto.DataDocumento, giorniScadenza) is { } p ? $"({p:dd/MM/yyyy})" : "-";
 
+    // Chiavi di ordinamento (SortMemberPath delle colonne): cliccando l'intestazione si ordina per questi valori e non per il
+    // testo mostrato, che per date e importi darebbe un ordine sbagliato (01/12/2025 dopo 01/02/2026, «1.000,00 €» prima di «200,00 €»).
+    public DateOnly DataOrdine { get; } = dto.DataDocumento;
+    // La scadenza mostrata (scritta o presunta); note di credito e fatture senza scadenza in fondo.
+    public DateOnly ScadenzaOrdine { get; } = Documenti.IsNotaCredito(dto.TipoDocumento)
+        ? DateOnly.MaxValue
+        : dto.DataScadenzaPagamento ?? Pagamenti.ScadenzaEffettiva(null, dto.DataDocumento, giorniScadenza) ?? DateOnly.MaxValue;
+
     public StatoFattura Stato { get; } = Pagamenti.Calcola(
         dto.TipoDocumento, dto.Stato, dto.DataScadenzaPagamento, dto.DataDocumento, giorniScadenza, oggi);
     public string StatoTesto { get; } = dto.Stato == StatoPagamento.Pagata && dto.DataPagamento is { } d

@@ -15,6 +15,9 @@ public sealed class PresenzaRow(PresenzaDto dto)
     public string OreStraordinarie { get; } = dto.OreStatordinarie > 0 ? dto.OreStatordinarie.ToString("0.0", Formats.Italian) : "-";
     public bool HasStraordinari { get; } = dto.OreStatordinarie > 0;
     public string Cantiere { get; } = dto.Cantiere ?? "-";
+    // Chiavi di ordinamento delle colonne (valori veri, non il testo mostrato).
+    public DateOnly DataOrdine { get; } = dto.Data;
+    public decimal OreOrdinarieOrdine { get; } = dto.OreOrdinarie;
 }
 
 public partial class DipendenteDetailViewModel : ObservableObject

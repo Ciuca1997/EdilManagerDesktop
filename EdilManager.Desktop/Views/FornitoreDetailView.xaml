@@ -82,15 +82,15 @@
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="120" />
+                    <DataGridTextColumn Header="Data" Binding="{Binding Data}" SortMemberPath="DataOrdine" Width="120" />
                     <DataGridTextColumn Header="Numero" Binding="{Binding Numero}" Width="130" />
                     <DataGridTextColumn Header="Cantiere" Binding="{Binding Cantiere}" Width="*" />
                     <DataGridTextColumn Header="Tipo" Binding="{Binding Tipo}" Width="70" />
-                    <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" Width="130"
+                    <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" SortMemberPath="TotaleConSegno" Width="130"
                                         HeaderStyle="{StaticResource RightHeader}"
                                         ElementStyle="{StaticResource RightCell}"
                                         CellStyle="{StaticResource RightCellContainer}" />
-                    <DataGridTextColumn Header="Scadenza" Binding="{Binding Scadenza}" Width="110" />
+                    <DataGridTextColumn Header="Scadenza" Binding="{Binding Scadenza}" SortMemberPath="ScadenzaOrdine" Width="110" />
                     <DataGridTextColumn Header="Stato" Binding="{Binding StatoTesto}" Width="150"
                                         ElementStyle="{StaticResource StatoFatturaText}" />
                 </DataGrid.Columns>

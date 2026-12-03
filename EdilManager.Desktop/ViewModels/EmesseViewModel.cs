@@ -18,6 +18,8 @@ public sealed class EmessaRow(FatturaListDto dto)
     public string Tipo { get; } = dto.TipoDocumento;
     public decimal TotaleConSegno { get; } = Documenti.ConSegno(dto.TipoDocumento, dto.TotaleDocumento);
     public string Totale => TotaleConSegno.ToString("N2", Formats.Italian) + " €";
+    // Chiave di ordinamento della colonna Data (non il testo mostrato, che ordinerebbe 01/12/2025 dopo 01/02/2026).
+    public DateOnly DataOrdine { get; } = dto.DataDocumento;
 
     public bool Corrisponde(string testo) =>
         Cliente.Contains(testo, StringComparison.OrdinalIgnoreCase) ||

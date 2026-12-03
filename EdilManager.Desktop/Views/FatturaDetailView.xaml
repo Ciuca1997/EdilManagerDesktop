@@ -173,23 +173,23 @@
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
-                        <DataGridTextColumn Header="Quantità" Binding="{Binding Quantita}" Width="Auto"
+                        <DataGridTextColumn Header="Quantità" Binding="{Binding Quantita}" SortMemberPath="QuantitaOrdine" Width="Auto"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />
-                        <DataGridTextColumn Header="Prezzo unit." Binding="{Binding PrezzoUnitario}" Width="Auto"
+                        <DataGridTextColumn Header="Prezzo unit." Binding="{Binding PrezzoUnitario}" SortMemberPath="PrezzoUnitarioOrdine" Width="Auto"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />
-                        <DataGridTextColumn Header="Sconto" Binding="{Binding Sconto}" Width="Auto"
+                        <DataGridTextColumn Header="Sconto" Binding="{Binding Sconto}" SortMemberPath="ScontoOrdine" Width="Auto"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />
-                        <DataGridTextColumn Header="IVA" Binding="{Binding Iva}" Width="Auto"
+                        <DataGridTextColumn Header="IVA" Binding="{Binding Iva}" SortMemberPath="IvaOrdine" Width="Auto"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />
-                        <DataGridTextColumn Header="Totale (€)" Binding="{Binding Totale}" Width="Auto"
+                        <DataGridTextColumn Header="Totale (€)" Binding="{Binding Totale}" SortMemberPath="TotaleOrdine" Width="Auto"
                                             HeaderStyle="{StaticResource RightHeader}"
                                             ElementStyle="{StaticResource RightCell}"
                                             CellStyle="{StaticResource RightCellContainer}" />

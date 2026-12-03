@@ -93,8 +93,8 @@
                                         ElementStyle="{StaticResource TestoACapo}" />
                     <DataGridTextColumn Header="Motivo dello scarto" Binding="{Binding Motivo}" Width="3*"
                                         ElementStyle="{StaticResource TestoACapo}" />
-                    <DataGridTextColumn Header="Scartato il" Binding="{Binding DataTesto}" Width="140" />
-                    <DataGridTextColumn Header="Dimensione" Binding="{Binding DimensioneTesto}" Width="115"
+                    <DataGridTextColumn Header="Scartato il" Binding="{Binding DataTesto}" SortMemberPath="DataOrdine" Width="140" />
+                    <DataGridTextColumn Header="Dimensione" Binding="{Binding DimensioneTesto}" SortMemberPath="DimensioneOrdine" Width="115"
                                         HeaderStyle="{StaticResource RightHeader}"
                                         ElementStyle="{StaticResource RightCell}"
                                         CellStyle="{StaticResource RightCellContainer}" />

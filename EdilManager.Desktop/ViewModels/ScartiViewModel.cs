@@ -20,6 +20,9 @@ public sealed class ScartoRow(Scarto scarto)
     public string DataTesto { get; } = scarto.Data.ToString("dd/MM/yyyy HH:mm", Formats.Italian);
     public string DimensioneTesto { get; } = Dimensione(scarto.Dimensione);
     public string Suggerimento { get; } = $"Originale: {scarto.Origine}";
+    // Chiavi di ordinamento delle colonne (valori veri, non il testo mostrato).
+    public DateTime DataOrdine { get; } = scarto.Data;
+    public long DimensioneOrdine { get; } = scarto.Dimensione;
 
     private static string Dimensione(long dimensione) => dimensione switch
     {

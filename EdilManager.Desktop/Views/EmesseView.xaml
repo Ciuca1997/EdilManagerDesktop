@@ -57,11 +57,11 @@
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="120" />
+                    <DataGridTextColumn Header="Data" Binding="{Binding Data}" SortMemberPath="DataOrdine" Width="120" />
                     <DataGridTextColumn Header="Numero" Binding="{Binding Numero}" Width="110" />
                     <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*" />
                     <DataGridTextColumn Header="Tipo" Binding="{Binding Tipo}" Width="70" />
-                    <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" Width="140"
+                    <DataGridTextColumn Header="Totale" Binding="{Binding Totale}" SortMemberPath="TotaleConSegno" Width="140"
                                         HeaderStyle="{StaticResource RightHeader}"
                                         ElementStyle="{StaticResource RightCell}"
                                         CellStyle="{StaticResource RightCellContainer}" />

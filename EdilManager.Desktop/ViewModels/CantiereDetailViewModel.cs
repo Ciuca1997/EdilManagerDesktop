@@ -12,6 +12,9 @@ public sealed class FornitoreRiepilogoRow(FornitoreRiepilogoDto dto)
     public string Denominazione { get; } = dto.Denominazione;
     public string Fatture { get; } = dto.FattureCount.ToString();
     public string Totale { get; } = dto.Totale.ToString("N2", Formats.Italian) + " €";
+    // Chiavi di ordinamento delle colonne (valori veri, non il testo mostrato).
+    public int FattureOrdine { get; } = dto.FattureCount;
+    public decimal TotaleOrdine { get; } = dto.Totale;
 }
 
 public sealed class ManodoperaRow(ManodoperaDto dto)
@@ -21,6 +24,10 @@ public sealed class ManodoperaRow(ManodoperaDto dto)
     public string Giorni { get; } = dto.Giorni.ToString();
     public string OreOrdinarie { get; } = dto.OreOrdinarie.ToString("0.0", Formats.Italian);
     public string OreStraordinarie { get; } = dto.OreStraordinarie > 0 ? dto.OreStraordinarie.ToString("0.0", Formats.Italian) : "-";
+    // Chiavi di ordinamento delle colonne (valori veri, non il testo mostrato).
+    public int GiorniOrdine { get; } = dto.Giorni;
+    public decimal OreOrdinarieOrdine { get; } = dto.OreOrdinarie;
+    public decimal OreStraordinarieOrdine { get; } = dto.OreStraordinarie;
 }
 
 public partial class CantiereDetailViewModel : ObservableObject

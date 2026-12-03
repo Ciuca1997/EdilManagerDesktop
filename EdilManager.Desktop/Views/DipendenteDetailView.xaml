@@ -140,8 +140,8 @@
                               Background="Transparent" RowBackground="Transparent"
                               HorizontalGridLinesBrush="{StaticResource DividerBrush}">
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Data" Binding="{Binding Data}" Width="*" />
-                            <DataGridTextColumn Header="Ore ord." Binding="{Binding OreOrdinarie}" Width="100"
+                            <DataGridTextColumn Header="Data" Binding="{Binding Data}" SortMemberPath="DataOrdine" Width="*" />
+                            <DataGridTextColumn Header="Ore ord." Binding="{Binding OreOrdinarie}" SortMemberPath="OreOrdinarieOrdine" Width="100"
                                                 HeaderStyle="{StaticResource RightHeader}"
                                                 ElementStyle="{StaticResource RightCell}"
                                                 CellStyle="{StaticResource RightCellContainer}" />

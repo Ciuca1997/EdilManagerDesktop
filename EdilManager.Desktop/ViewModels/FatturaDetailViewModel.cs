@@ -19,6 +19,12 @@ public sealed class RigaFatturaRow(RigaFatturaDto dto)
     public string Sconto { get; } = dto.Sconto is { } s ? s.ToString("0.##", Formats.Italian) + " %" : "-";
     public string Iva { get; } = dto.AliquotaIVA.ToString("0.##", Formats.Italian) + " %";
     public string Totale { get; } = dto.PrezzoTotale.ToString("N2", Formats.Italian);
+    // Chiavi di ordinamento delle colonne (valori veri, non il testo mostrato); i valori assenti contano come zero.
+    public decimal QuantitaOrdine { get; } = dto.Quantita ?? 0;
+    public decimal PrezzoUnitarioOrdine { get; } = dto.PrezzoUnitario ?? 0;
+    public decimal ScontoOrdine { get; } = dto.Sconto ?? 0;
+    public decimal IvaOrdine { get; } = dto.AliquotaIVA;
+    public decimal TotaleOrdine { get; } = dto.PrezzoTotale;
 }
 
 public partial class FatturaDetailViewModel : ObservableObject
