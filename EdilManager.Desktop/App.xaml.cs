@@ -104,20 +104,25 @@ public partial class App : Application
 
         using var db = factory.CreateDbContext();
         if (File.Exists(AppPaths.DatabasePath) && db.Database.GetPendingMigrations().Any())
-            BackupDatabase();
+            BackupDatabase(db);
 
         db.Database.Migrate();
     }
 
     // Prima di cambiare lo schema salva una copia del database e conserva le ultime 5.
-    private static void BackupDatabase()
+    // La copia si fa con VACUUM INTO, come in ResetDatiService, e non con File.Copy: il database è in modalità WAL e i dati più recenti
+    // (a volte anche tutto lo schema) possono stare ancora nel file -wal, che copiando il solo file principale non si porta dietro.
+    private static void BackupDatabase(ApplicationDbContext db)
     {
         Directory.CreateDirectory(AppPaths.BackupDirectory);
-        var target = Path.Combine(AppPaths.BackupDirectory, $"edilmanager-{DateTime.Now:yyyyMMdd-HHmmss}.db");
-        File.Copy(AppPaths.DatabasePath, target, overwrite: false);
+        var marca = $"edilmanager-{DateTime.Now:yyyyMMdd-HHmmss}";
+        var target = Path.Combine(AppPaths.BackupDirectory, marca + ".db");
+        // VACUUM INTO non sovrascrive: due avvii nello stesso secondo non devono fallire.
+        for (var n = 2; File.Exists(target); n++) target = Path.Combine(AppPaths.BackupDirectory, $"{marca}-{n}.db");
+        db.Database.ExecuteSqlRaw("VACUUM INTO {0}", target);
 
         foreach (var old in new DirectoryInfo(AppPaths.BackupDirectory).GetFiles("edilmanager-*.db")
-                     .OrderByDescending(f => f.Name).Skip(5))
+                     .OrderByDescending(f => f.LastWriteTimeUtc).Skip(5))
             old.Delete();
     }
 
