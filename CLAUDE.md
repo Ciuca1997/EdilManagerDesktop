@@ -68,6 +68,7 @@ Come funziona l'interfaccia:
   Nell'XML (`FatturaPaParser`) imponibile e imposta sono la **somma di tutti i blocchi `DatiRiepilogo`** (uno per aliquota IVA) e il totale è
   `ImportoTotaleDocumento` se il file lo dichiara (bollo e arrotondamenti compresi, come nel PDF), altrimenti imponibile + imposta. Le fatture XML già
   importate prima di questa correzione non cambiano (un reimport non aggiorna una fattura già presente).
+  Lo sconto di riga si legge da `DettaglioLinee/ScontoMaggiorazione` (solo `Tipo` SC con `Percentuale`; più sconti si compongono; le maggiorazioni MG no).
   Il PDF (`FatturaPdfParser`, PdfPig + regole sul testo) ha due percorsi: il PDF di visualizzazione standard della fattura
   elettronica (blocchi «Cedente/prestatore» e «RIEPILOGHI IVA E TOTALI», provato su 3 PDF reali di PA) è letto con regole
   precise e dà anche anagrafica fornitore, tipo documento (TD01, TD24...) e modalità di pagamento; qualsiasi altro PDF passa
@@ -113,6 +114,9 @@ Come funziona l'interfaccia:
   delle presenze. È nel database (non in `settings.json`) perché è un dato di lavoro e viaggia con i backup.
 - **Impostazioni** (voce in fondo alla barra laterale, `ImpostazioniViewModel`; i valori stanno in `settings.json` nella cartella dati,
   gestito da `ImpostazioniService`: per aggiungere un'opzione basta una proprietà in `Impostazioni`).
+  Il file non si perde per sbaglio: se è bloccato all'avvio (antivirus, sincronizzazione) la lettura si riprova e, finché resta bloccato, le modifiche non lo
+  toccano (errore chiaro, e si rilegge a ogni accesso); se il contenuto non è un JSON valido se ne conserva una copia `settings.json.bad-<data>` prima di
+  ripartire dai valori predefiniti. Contiene anche la password della posta (cifrata), quindi perderlo costa.
   Per ora c'è l'**archivio fatture** (`ArchivioFatture`): se attivo, ogni file importato (XML o PDF, anche se la fattura è già presente
   ma il file manca) viene copiato in `<destinazione>\fornitori\<fornitore>\` e, se la fattura ha un cantiere, anche in
   `<destinazione>\cantieri\<cantiere>\`. Il file si chiama `<data> <fornitore> - <numero>.<ext>` (nome dipendente solo dalla fattura:
@@ -252,6 +256,8 @@ Esiste nel codice ma **non ha ancora una schermata**: import da PEC (`PecImportS
   Sono volutamente **fuori** da `%LocalAppData%\EdilManager`, la cartella di Velopack che viene sostituita a ogni aggiornamento.
 - La variabile d'ambiente `EDILMANAGER_DATA_DIR` cambia la cartella dati (utile per prove senza toccare i dati veri).
 - Le migrazioni si applicano all'avvio. Se ce ne sono di nuove, prima viene salvata una copia del database (si tengono le ultime 5).
+  La copia si fa con `VACUUM INTO`, non con `File.Copy`: il database è in **modalità WAL** e i dati recenti (in una prova anche tutto lo schema) possono
+  stare solo nel file `-wal`, che copiare il file principale non porta con sé. Vale per qualsiasi copia del database.
 - Nuova migrazione:
   `dotnet ef migrations add NomeMigrazione --project EdilManager.Infrastructure --startup-project EdilManager.Desktop`
   (`dotnet-ef` non è installato di default: `dotnet tool install dotnet-ef --version 9.0.* --tool-path <cartella>` e poi si lancia da lì).
