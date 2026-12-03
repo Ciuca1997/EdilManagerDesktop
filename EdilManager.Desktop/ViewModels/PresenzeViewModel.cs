@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using EdilManager.Core;
 using EdilManager.Core.DTOs;
 using EdilManager.Desktop.Services;
 using EdilManager.Infrastructure.Services;
@@ -94,18 +95,24 @@ public partial class PresenzeViewModel : ObservableObject, IReloadable
     private readonly CantiereService _cantieri;
     private readonly DialogService _dialogs;
     private readonly ImpostazioniService _impostazioni;
+    private readonly PostaService _posta;
+    private readonly ContattoService _contatti;
+    private readonly AziendaService _azienda;
     private readonly SemaphoreSlim _salvataggio = new(1, 1);
     private Dictionary<(int, DateOnly), List<PresenzaDto>> _perCella = [];
     private int _versione;
 
     public PresenzeViewModel(DipendenteService dipendenti, PresenzaService presenze, CantiereService cantieri, DialogService dialogs,
-        ImpostazioniService impostazioni)
+        ImpostazioniService impostazioni, PostaService posta, ContattoService contatti, AziendaService azienda)
     {
         _dipendenti = dipendenti;
         _presenze = presenze;
         _cantieri = cantieri;
         _dialogs = dialogs;
         _impostazioni = impostazioni;
+        _posta = posta;
+        _contatti = contatti;
+        _azienda = azienda;
         _periodo = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
         _ = CaricaAsync(ricostruisci: true);
     }
@@ -181,6 +188,47 @@ public partial class PresenzeViewModel : ObservableObject, IReloadable
         var form = EsportaViewModel.PerMese(_dialogs, _presenze, new MeseOption(Anno, Mese), Cantieri,
             _impostazioni.Corrente.CartellaEsportazione);
         if (await _dialogs.ShowAsync(form) is string percorso) await _dialogs.MostraEsportazioneAsync(percorso);
+    }
+
+    // Invia per email il foglio presenze del mese (un solo PDF con tutti i dipendenti), di solito al commercialista.
+    // Il destinatario si sceglie tra i contatti la prima volta; poi viene riproposto l'ultimo usato.
+    [RelayCommand]
+    private async Task InviaAsync()
+    {
+        try
+        {
+            if (!_posta.Configurata)
+            {
+                await _dialogs.MessageAsync("Posta non configurata",
+                    "Per spedire mail dall'app servono l'indirizzo e la password della posta.\n\n" +
+                    "Inseriscili in Impostazioni, nella sezione «Posta elettronica», e riprova.");
+                return;
+            }
+            if (Righe.Count == 0)
+            {
+                await _dialogs.MessageAsync("Nessuna presenza", "Non ci sono dipendenti in forza in questo mese: non c'è nulla da inviare.");
+                return;
+            }
+
+            var mese = $"{Formats.NomeMese(Mese).ToLower(Formats.Italian)} {Anno}";
+            var azienda = (await _azienda.GetAsync())?.RagioneSociale;
+            var pdf = await _presenze.EsportaMeseAsync(Anno, Mese, null, FormatoExport.Pdf);
+
+            var form = await InviaMailViewModel.CreaAsync(_posta, _contatti, _dialogs, FunzioniPosta.PresenzeMensili,
+                "Invia le presenze del mese",
+                oggetto: $"Presenze {mese}" + (azienda is null ? string.Empty : $" - {azienda}"),
+                testo: $"Buongiorno,\n\nin allegato il foglio presenze di {mese}.\n\nCordiali saluti" +
+                       (azienda is null ? string.Empty : $"\n{azienda}"),
+                allegati: [new AllegatoPosta($"Presenze {Anno}-{Mese:00}.pdf", pdf)]);
+
+            if (await _dialogs.ShowAsync(form) is DestinatarioOption scelto)
+                await _dialogs.MessageAsync("Mail inviata", $"Il foglio presenze di {mese} è stato inviato a {scelto.Nome} ({scelto.Email}).");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Invio del foglio presenze fallito", ex);
+            await _dialogs.MessageAsync("Errore", ex.Message);
+        }
     }
 
     // ricostruisci = true: ricarica anche dipendenti e cantieri e ricrea righe e colonne; false: aggiorna solo le ore nelle celle

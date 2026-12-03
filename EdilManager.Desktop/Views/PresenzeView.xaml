@@ -43,6 +43,15 @@
                             <TextBlock Text="Esporta" Margin="8,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+
+                    <Button VerticalAlignment="Center" Margin="8,0,0,0" Style="{StaticResource MaterialDesignOutlinedButton}"
+                            ToolTip="Invia per email il foglio presenze del mese in PDF (per esempio al commercialista)"
+                            Command="{Binding InviaCommand}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="Send" VerticalAlignment="Center" />
+                            <TextBlock Text="Invia" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <TextBlock Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"

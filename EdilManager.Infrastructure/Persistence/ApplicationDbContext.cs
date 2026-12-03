@@ -15,9 +15,17 @@ public class ApplicationDbContext : DbContext
     public DbSet<Presenza> Presenze => Set<Presenza>();
     public DbSet<Azienda> Aziende => Set<Azienda>();
     public DbSet<Contatto> Contatti => Set<Contatto>();
+    public DbSet<UltimoDestinatario> UltimiDestinatari => Set<UltimoDestinatario>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<UltimoDestinatario>(e =>
+        {
+            e.HasKey(u => u.Id);
+            e.HasIndex(u => u.Funzione).IsUnique();
+            e.Property(u => u.Funzione).IsRequired().HasMaxLength(100);
+        });
+
         modelBuilder.Entity<Contatto>(e =>
         {
             e.HasKey(c => c.Id);

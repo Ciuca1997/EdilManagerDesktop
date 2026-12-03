@@ -1,0 +1,77 @@
+<UserControl x:Class="EdilManager.Desktop.Views.InviaMailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+             Width="580">
+    <StackPanel Margin="24">
+        <TextBlock Text="{Binding Titolo}" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock Text="{Binding Mittente}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"
+                   Foreground="{StaticResource MutedBrush}" />
+
+        <TextBlock Margin="0,16,0,0" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}"
+                   Visibility="{Binding NoDestinatari, Converter={StaticResource BoolToVis}}"
+                   Text="Nessun contatto ha un indirizzo email. Aggiungi il destinatario (per esempio il commercialista) dalla voce «Contatti» del menu e riprova." />
+
+        <StackPanel Visibility="{Binding HasDestinatari, Converter={StaticResource BoolToVis}}">
+            <ComboBox Margin="0,16,0,0" ItemsSource="{Binding Destinatari}" SelectedItem="{Binding Destinatario}"
+                      DisplayMemberPath="Testo" TextSearch.TextPath="Nome"
+                      Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                      materialDesign:HintAssist.Hint="Destinatario *" />
+            <TextBlock Text="{Binding NotaDestinatario}" Margin="4,4,0,0" FontSize="12" TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+        </StackPanel>
+
+        <TextBox Margin="0,14,0,0" Text="{Binding Oggetto, UpdateSourceTrigger=PropertyChanged}" MaxLength="200"
+                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                 materialDesign:TextFieldAssist.CharacterCounterVisibility="Collapsed"
+                 materialDesign:HintAssist.Hint="Oggetto *" />
+
+        <TextBox Margin="0,14,0,0" Text="{Binding Testo, UpdateSourceTrigger=PropertyChanged}"
+                 AcceptsReturn="True" TextWrapping="Wrap" MinLines="6" MaxLines="10" VerticalScrollBarVisibility="Auto"
+                 Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                 materialDesign:HintAssist.Hint="Testo" />
+
+        <TextBlock Text="ALLEGATI" Style="{StaticResource SectionTitle}" Margin="0,16,0,6"
+                   Visibility="{Binding HasAllegati, Converter={StaticResource BoolToVis}}" />
+        <ItemsControl ItemsSource="{Binding Allegati}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,0,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <materialDesign:PackIcon Kind="Paperclip" VerticalAlignment="Center"
+                                                 Foreground="{StaticResource MutedBrush}" />
+                        <TextBlock Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                            <Run Text="{Binding Nome, Mode=OneWay}" />
+                            <Run Text="{Binding Dimensione, Mode=OneWay, StringFormat=({0})}" Foreground="{StaticResource MutedBrush}" />
+                        </TextBlock>
+                        <Button Grid.Column="2" Style="{StaticResource MaterialDesignFlatButton}" Content="Apri"
+                                ToolTip="Apri l'allegato per controllarlo prima di inviarlo"
+                                Command="{Binding DataContext.ApriAllegatoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap"
+                   Margin="0,14,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+
+        <ProgressBar IsIndeterminate="True" Height="4" Margin="0,14,0,0"
+                     Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button Content="{Binding TestoAnnulla}" Style="{StaticResource MaterialDesignOutlinedButton}"
+                    Command="{Binding AnnullaCommand}" />
+            <Button Margin="12,0,0,0" Command="{Binding InviaCommand}">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="Send" VerticalAlignment="Center" />
+                    <TextBlock Text="Invia" Margin="8,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </StackPanel>
+</UserControl>

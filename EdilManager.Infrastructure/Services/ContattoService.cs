@@ -75,6 +75,46 @@ public class ContattoService(IDbContextFactory<ApplicationDbContext> factory)
         var contatto = await db.Contatti.FirstOrDefaultAsync(c => c.Id == id, ct);
         if (contatto is null) return;
         db.Contatti.Remove(contatto);
+        // Un contatto eliminato non deve restare come destinatario suggerito.
+        db.UltimiDestinatari.RemoveRange(
+            db.UltimiDestinatari.Where(u => u.Origine == OrigineContatto.Manuale && u.RiferimentoId == id));
+        await db.SaveChangesAsync(ct);
+    }
+
+    // Le voci della rubrica a cui si può scrivere: con un indirizzo email valido. Prima i contatti inseriti a mano, poi i fornitori.
+    public async Task<List<RubricaVoceDto>> GetDestinatariAsync(CancellationToken ct = default) =>
+        (await GetRubricaAsync(ct))
+        .Where(v => Contatti.EmailValida(v.Email))
+        .OrderBy(v => v.Origine)
+        .ThenBy(v => v.Nome, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    // L'ultimo destinatario usato per una funzione, se esiste ancora e ha un'email valida; altrimenti null (nessun suggerimento).
+    public async Task<RubricaVoceDto?> GetUltimoDestinatarioAsync(string funzione, CancellationToken ct = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var ultimo = await db.UltimiDestinatari.AsNoTracking().FirstOrDefaultAsync(u => u.Funzione == funzione, ct);
+        if (ultimo is null) return null;
+
+        return (await GetDestinatariAsync(ct)).FirstOrDefault(v => v.Origine == ultimo.Origine && v.Id == ultimo.RiferimentoId);
+    }
+
+    // Ricorda il destinatario scelto per una funzione (una sola riga per funzione: la volta dopo si riparte da qui).
+    public async Task RicordaDestinatarioAsync(string funzione, OrigineContatto origine, int id, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(funzione) || funzione.Length > 100)
+            throw new ArgumentException("Il codice della funzione non è valido.", nameof(funzione));
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var ultimo = await db.UltimiDestinatari.FirstOrDefaultAsync(u => u.Funzione == funzione, ct);
+        if (ultimo is null)
+        {
+            ultimo = new UltimoDestinatario { Funzione = funzione };
+            db.UltimiDestinatari.Add(ultimo);
+        }
+
+        ultimo.Origine = origine;
+        ultimo.RiferimentoId = id;
         await db.SaveChangesAsync(ct);
     }
 

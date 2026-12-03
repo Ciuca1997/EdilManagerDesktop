@@ -375,6 +375,31 @@ namespace EdilManager.Infrastructure.Migrations
                     b.ToTable("RigheFattura");
                 });
 
+            modelBuilder.Entity("EdilManager.Core.Entities.UltimoDestinatario", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Funzione")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Origine")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RiferimentoId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Funzione")
+                        .IsUnique();
+
+                    b.ToTable("UltimiDestinatari");
+                });
+
             modelBuilder.Entity("EdilManager.Core.Entities.Fattura", b =>
                 {
                     b.HasOne("EdilManager.Core.Entities.Cantiere", "Cantiere")
