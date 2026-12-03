@@ -78,7 +78,6 @@ public static class FatturaPaParser
             decimal.TryParse(Desc(linea, "PrezzoUnitario")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var prezzo);
             decimal.TryParse(Desc(linea, "AliquotaIVA")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var iva);
             decimal.TryParse(Desc(linea, "PrezzoTotale")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var totale);
-            decimal.TryParse(Desc(linea, "PercentualeSconto")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var sconto);
 
             righe.Add(new RigaFattura
             {
@@ -87,7 +86,7 @@ public static class FatturaPaParser
                 Quantita = qty == 0 ? null : qty,
                 PrezzoUnitario = prezzo == 0 ? null : prezzo,
                 UnitaMisura = Desc(linea, "UnitaMisura")?.Value,
-                Sconto = sconto == 0 ? null : sconto,
+                Sconto = ScontoRiga(linea),
                 AliquotaIVA = iva,
                 PrezzoTotale = totale,
             });
@@ -109,6 +108,24 @@ public static class FatturaPaParser
         };
 
         return (fornitore, fattura, cup);
+    }
+
+    // Lo sconto di una riga, in percentuale. In FatturaPA sta in DettaglioLinee/ScontoMaggiorazione (Tipo SC = sconto, MG = maggiorazione,
+    // con Percentuale o Importo): le maggiorazioni non sono sconti e uno sconto dato solo in importo non ha una percentuale da mostrare.
+    // Più sconti sulla stessa riga si applicano uno dopo l'altro (10% e 5% fanno 14,5%).
+    private static decimal? ScontoRiga(XElement linea)
+    {
+        var residuo = 1m;
+        var trovato = false;
+        foreach (var sm in linea.Elements().Where(e => e.Name.LocalName == "ScontoMaggiorazione"))
+        {
+            var tipo = sm.Elements().FirstOrDefault(e => e.Name.LocalName == "Tipo")?.Value;
+            var percentuale = Importo(sm.Elements().FirstOrDefault(e => e.Name.LocalName == "Percentuale")?.Value);
+            if (!string.Equals(tipo?.Trim(), "SC", StringComparison.OrdinalIgnoreCase) || percentuale <= 0) continue;
+            residuo *= 1 - percentuale / 100m;
+            trovato = true;
+        }
+        return trovato ? Math.Round((1 - residuo) * 100m, 2) : null;
     }
 
     // Un importo del file (con il punto decimale); se manca o non si legge vale zero.
