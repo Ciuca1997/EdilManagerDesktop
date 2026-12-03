@@ -20,6 +20,9 @@ public class Impostazioni
     // Giorni dalla data fattura dopo i quali una fattura da pagare risulta scaduta quando il documento non indica la scadenza
     // (0 = senza scadenza indicata non è mai scaduta).
     public int GiorniScadenzaPredefiniti { get; set; } = 30;
+
+    // Invio della posta dall'app (server SMTP, mittente, password cifrata).
+    public PostaImpostazioni Posta { get; set; } = new();
 }
 
 // Impostazioni dell'utente in un file JSON nella cartella dati: sopravvive agli aggiornamenti e si estende aggiungendo proprietà.
@@ -42,15 +45,8 @@ public class ImpostazioniService
     {
         get
         {
-            lock (_gate) return new Impostazioni
-            {
-                ArchivioAttivo = _corrente.ArchivioAttivo,
-                CartellaArchivio = _corrente.CartellaArchivio,
-                CartellaImportazione = _corrente.CartellaImportazione,
-                CartellaEsportazione = _corrente.CartellaEsportazione,
-                AziendaSaltata = _corrente.AziendaSaltata,
-                GiorniScadenzaPredefiniti = _corrente.GiorniScadenzaPredefiniti,
-            };
+            // Duplica copia tutto, comprese le sezioni annidate (Posta): una nuova proprietà non si dimentica.
+            lock (_gate) return Duplica(_corrente);
         }
     }
 
@@ -77,9 +73,11 @@ public class ImpostazioniService
     {
         try
         {
-            return File.Exists(file)
+            var caricate = File.Exists(file)
                 ? JsonSerializer.Deserialize<Impostazioni>(File.ReadAllText(file)) ?? new Impostazioni()
                 : new Impostazioni();
+            caricate.Posta ??= new PostaImpostazioni(); // un file scritto a mano con "Posta": null
+            return caricate;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

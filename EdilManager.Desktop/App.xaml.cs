@@ -69,6 +69,7 @@ public partial class App : Application
         sc.AddSingleton<CantiereService>();
         sc.AddSingleton<FornitoreService>();
         sc.AddSingleton<ContattoService>();
+        sc.AddSingleton<PostaService>();
         sc.AddSingleton<AziendaService>();
         sc.AddSingleton<FatturaService>();
         sc.AddSingleton<EsportaFattureService>();

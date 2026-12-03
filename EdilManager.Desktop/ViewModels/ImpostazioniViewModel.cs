@@ -17,8 +17,9 @@ public partial class ImpostazioniViewModel : ObservableObject
     private readonly ScartiService _scarti;
 
     public ImpostazioniViewModel(ImpostazioniService impostazioni, DialogService dialogs, AziendaService azienda,
-        ResetDatiService reset, ScartiService scarti)
+        ResetDatiService reset, ScartiService scarti, PostaService posta)
     {
+        Posta = new PostaImpostazioniViewModel(posta, dialogs);
         _reset = reset;
         _scarti = scarti;
         _impostazioni = impostazioni;
@@ -32,6 +33,10 @@ public partial class ImpostazioniViewModel : ObservableObject
         _cartellaEsportazione = corrente.CartellaEsportazione ?? string.Empty;
         _giorniScadenza = corrente.GiorniScadenzaPredefiniti.ToString();
     }
+
+    // --- Posta elettronica (la scheda ha un suo ViewModel)
+
+    public PostaImpostazioniViewModel Posta { get; }
 
     // --- Dati dell'azienda
 
