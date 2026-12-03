@@ -14,9 +14,20 @@ public class ApplicationDbContext : DbContext
     public DbSet<Dipendente> Dipendenti => Set<Dipendente>();
     public DbSet<Presenza> Presenze => Set<Presenza>();
     public DbSet<Azienda> Aziende => Set<Azienda>();
+    public DbSet<Contatto> Contatti => Set<Contatto>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Contatto>(e =>
+        {
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Nome).IsRequired().HasMaxLength(200);
+            e.Property(c => c.Ruolo).HasMaxLength(100);
+            e.Property(c => c.Email).HasMaxLength(200);
+            e.Property(c => c.Telefono).HasMaxLength(30);
+            e.Property(c => c.Note).HasMaxLength(1000);
+        });
+
         modelBuilder.Entity<Azienda>(e =>
         {
             e.HasKey(a => a.Id);

@@ -68,6 +68,7 @@ public partial class App : Application
         sc.AddSingleton(new ScartiService(AppPaths.ScartiDirectory));
         sc.AddSingleton<CantiereService>();
         sc.AddSingleton<FornitoreService>();
+        sc.AddSingleton<ContattoService>();
         sc.AddSingleton<AziendaService>();
         sc.AddSingleton<FatturaService>();
         sc.AddSingleton<EsportaFattureService>();
@@ -87,6 +88,7 @@ public partial class App : Application
         sc.AddTransient<FattureViewModel>();
         sc.AddTransient<PresenzeViewModel>();
         sc.AddTransient<FornitoriViewModel>();
+        sc.AddTransient<ContattiViewModel>();
         sc.AddTransient<ScartiViewModel>();
         sc.AddTransient<EmesseViewModel>();        sc.AddTransient<ImpostazioniViewModel>();
         sc.AddTransient<CantieriViewModel>();

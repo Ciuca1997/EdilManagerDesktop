@@ -136,6 +136,15 @@
             <DataTemplate DataType="{x:Type vm:FornitoriViewModel}">
                 <views:FornitoriView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ContattiViewModel}">
+                <views:ContattiView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ContattoFormViewModel}">
+                <views:ContattoFormView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:RecapitiFornitoreViewModel}">
+                <views:RecapitiFornitoreView />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:ScartiViewModel}">
                 <views:ScartiView />
             </DataTemplate>

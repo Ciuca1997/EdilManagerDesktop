@@ -11,6 +11,10 @@ public class Fornitore
     public string? Provincia { get; set; }
     public string? Cap { get; set; }
     public string? Email { get; set; }
+    public string? Telefono { get; set; }
+
+    // True se email o telefono sono stati scritti a mano dall'utente: l'importazione delle fatture non li tocca più.
+    public bool ContattoModificato { get; set; }
 
     public ICollection<Fattura> Fatture { get; set; } = new List<Fattura>();
 }

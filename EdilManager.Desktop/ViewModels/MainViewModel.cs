@@ -35,6 +35,7 @@ public partial class MainViewModel : ObservableObject, INavigationService
             new NavItem("Fatture", "ReceiptTextOutline", () => services.GetRequiredService<FattureViewModel>()),
             new NavItem("Fornitori", "StorefrontOutline", () => services.GetRequiredService<FornitoriViewModel>()),
             new NavItem("Cantieri", "Crane", () => services.GetRequiredService<CantieriViewModel>()),
+            new NavItem("Contatti", "ContactsOutline", () => services.GetRequiredService<ContattiViewModel>()),
         ];
         BottomNavItems =
         [

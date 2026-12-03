@@ -10,18 +10,25 @@ public partial class FornitoreDetailViewModel : ObservableObject
 {
     private readonly INavigationService _nav;
     private readonly DetailOpener _opener;
+    private readonly FornitoreService _fornitori;
+    private readonly DialogService _dialogs;
+    private readonly int _id;
 
     public FornitoreDetailViewModel(FornitoreDetailDto fornitore, INavigationService nav, DetailOpener opener,
-        ImpostazioniService impostazioni)
+        ImpostazioniService impostazioni, FornitoreService fornitori, DialogService dialogs)
     {
         _nav = nav;
         _opener = opener;
+        _fornitori = fornitori;
+        _dialogs = dialogs;
+        _id = fornitore.Id;
 
         Titolo = fornitore.Denominazione;
         PartitaIva = fornitore.PartitaIva;
         CodiceFiscale = fornitore.CodiceFiscale ?? string.Empty;
         Indirizzo = FatturaDetailViewModel.FormattaIndirizzo(fornitore);
-        Email = fornitore.Email ?? string.Empty;
+        _email = fornitore.Email ?? string.Empty;
+        _telefono = fornitore.Telefono ?? string.Empty;
 
         var giorni = impostazioni.Corrente.GiorniScadenzaPredefiniti;
         var oggi = DateOnly.FromDateTime(DateTime.Today);
@@ -34,7 +41,10 @@ public partial class FornitoreDetailViewModel : ObservableObject
     public string PartitaIva { get; }
     public string CodiceFiscale { get; }
     public string Indirizzo { get; }
-    public string Email { get; }
+
+    // Email e telefono si possono correggere a mano (il resto dell'anagrafica viene dalle fatture).
+    [ObservableProperty] private string _email;
+    [ObservableProperty] private string _telefono;
 
     public string FattureText { get; }
     public string Totale { get; }
@@ -44,6 +54,25 @@ public partial class FornitoreDetailViewModel : ObservableObject
 
     [RelayCommand]
     private void GoBack() => _nav.Pop();
+
+    [RelayCommand]
+    private async Task EditRecapitiAsync()
+    {
+        var form = new RecapitiFornitoreViewModel(_fornitori, _dialogs, _id, Titolo, Email, Telefono);
+        if (await _dialogs.ShowAsync(form) is not true) return;
+
+        try
+        {
+            if (await _fornitori.GetByIdAsync(_id) is not { } aggiornato) return;
+            Email = aggiornato.Email ?? string.Empty;
+            Telefono = aggiornato.Telefono ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Rilettura dei recapiti del fornitore fallita", ex);
+            await _dialogs.MessageAsync("Errore", ex.Message);
+        }
+    }
 
     [RelayCommand]
     private Task OpenFatturaAsync(FatturaRow row) => _opener.OpenFatturaAsync(row.Id);

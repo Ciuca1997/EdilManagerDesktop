@@ -21,6 +21,7 @@ public class FornitoreDetailDto
     public string? Provincia { get; set; }
     public string? Cap { get; set; }
     public string? Email { get; set; }
+    public string? Telefono { get; set; }
     // Somma dei totali delle fatture, con le note di credito sottratte.
     public decimal TotaleFatture { get; set; }
     public IEnumerable<FatturaListDto> Fatture { get; set; } = [];

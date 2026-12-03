@@ -32,6 +32,17 @@
                     <TextBlock Text="{Binding Email}" Margin="0,2,0,0" TextWrapping="Wrap"
                                Foreground="{StaticResource MutedBrush}"
                                Visibility="{Binding Email, Converter={StaticResource HasText}}" />
+                    <TextBlock Text="{Binding Telefono, StringFormat=Tel. {0}}" Margin="0,2,0,0"
+                               Foreground="{StaticResource MutedBrush}"
+                               Visibility="{Binding Telefono, Converter={StaticResource HasText}}" />
+                    <Button Style="{StaticResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
+                            Margin="-12,6,0,0" Command="{Binding EditRecapitiCommand}"
+                            ToolTip="Correggi o aggiungi email e telefono: le importazioni successive non li sostituiscono">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="PencilOutline" VerticalAlignment="Center" />
+                            <TextBlock Text="Modifica email e telefono" Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1">

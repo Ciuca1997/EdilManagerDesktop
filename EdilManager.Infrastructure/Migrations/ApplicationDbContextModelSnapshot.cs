@@ -92,6 +92,38 @@ namespace EdilManager.Infrastructure.Migrations
                     b.ToTable("Cantieri");
                 });
 
+            modelBuilder.Entity("EdilManager.Core.Entities.Contatto", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ruolo")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Telefono")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Contatti");
+                });
+
             modelBuilder.Entity("EdilManager.Core.Entities.Dipendente", b =>
                 {
                     b.Property<int>("Id")
@@ -227,6 +259,9 @@ namespace EdilManager.Infrastructure.Migrations
                     b.Property<string>("Comune")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("ContattoModificato")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Denominazione")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -244,6 +279,9 @@ namespace EdilManager.Infrastructure.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Provincia")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Telefono")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

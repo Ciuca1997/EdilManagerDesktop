@@ -42,6 +42,7 @@ public class FornitoreService(IDbContextFactory<ApplicationDbContext> factory)
                 Provincia = f.Provincia,
                 Cap = f.Cap,
                 Email = f.Email,
+                Telefono = f.Telefono,
             })
             .FirstOrDefaultAsync(ct);
         if (fornitore is null) return null;
@@ -56,5 +57,20 @@ public class FornitoreService(IDbContextFactory<ApplicationDbContext> factory)
         fornitore.Fatture = fatture;
         fornitore.TotaleFatture = fatture.Sum(f => Documenti.ConSegno(f.TipoDocumento, f.TotaleDocumento));
         return fornitore;
+    }
+
+    // Email e telefono sono l'unica parte modificabile di un fornitore (il resto viene dalle fatture). Ciò che si scrive qui
+    // resta: le importazioni successive non lo sovrascrivono più (ContattoModificato).
+    public async Task AggiornaContattiAsync(int id, string? email, string? telefono, CancellationToken ct = default)
+    {
+        var (emailPulita, telefonoPulito) = ContattoService.NormalizzaRecapiti(email, telefono);
+
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var fornitore = await db.Fornitori.FirstOrDefaultAsync(f => f.Id == id, ct)
+                        ?? throw new InvalidOperationException("Il fornitore non esiste più.");
+        fornitore.Email = emailPulita;
+        fornitore.Telefono = telefonoPulito;
+        fornitore.ContattoModificato = true;
+        await db.SaveChangesAsync(ct);
     }
 }

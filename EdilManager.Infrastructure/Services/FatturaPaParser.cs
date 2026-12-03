@@ -37,6 +37,7 @@ public static class FatturaPaParser
             Provincia = Desc(sede, "Provincia")?.Value,
             Cap = Desc(sede, "CAP")?.Value,
             Email = Desc(cedente, "Email")?.Value,
+            Telefono = Desc(cedente, "Telefono")?.Value,
         };
 
         // Il cliente: serve per le fatture emesse dall'azienda (cedente = azienda).

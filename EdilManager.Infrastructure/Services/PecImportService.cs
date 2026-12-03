@@ -115,7 +115,14 @@ public class PecImportService
             fornitoreSalvato.Comune = fornitore.Comune;
             fornitoreSalvato.Provincia = fornitore.Provincia;
             fornitoreSalvato.Cap = fornitore.Cap;
-            fornitoreSalvato.Email = fornitore.Email;
+        }
+
+        // Email e telefono: quelli scritti a mano dall'utente non si toccano; gli altri li aggiorna l'XML (se il file li ha)
+        // e li completa il PDF solo se mancavano. Un valore assente nel file non cancella mai quello già salvato.
+        if (!fornitoreSalvato.ContattoModificato && !ReferenceEquals(fornitoreSalvato, fornitore))
+        {
+            fornitoreSalvato.Email = Scegli(fornitoreSalvato.Email, fornitore.Email, aggiornaAnagrafica);
+            fornitoreSalvato.Telefono = Scegli(fornitoreSalvato.Telefono, fornitore.Telefono, aggiornaAnagrafica);
         }
 
         await _db.SaveChangesAsync(ct);
@@ -177,6 +184,13 @@ public class PecImportService
             fattura.NumeroDocumento, fattura.DataDocumento, cantiereId, cantiereCreato, fattura.TotaleDocumento,
             fattura.Righe.Select(r => r.Descrizione).FirstOrDefault(d => !string.IsNullOrWhiteSpace(d)),
             emessa, fattura.Cliente);
+    }
+
+    private static string? Scegli(string? attuale, string? dalFile, bool sovrascrivi)
+    {
+        var nuovo = string.IsNullOrWhiteSpace(dalFile) ? null : dalFile.Trim();
+        if (nuovo is null) return attuale;
+        return sovrascrivi || string.IsNullOrWhiteSpace(attuale) ? nuovo : attuale;
     }
 
     // True se la P.IVA è quella dell'azienda (dati azienda compilati): le fatture di questo cedente sono emesse da noi.

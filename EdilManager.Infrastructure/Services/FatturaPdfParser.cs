@@ -139,6 +139,7 @@ public static class FatturaPdfParser
             Provincia = Campo(cedente, "Provincia"),
             Cap = Campo(cedente, "Cap"),
             Email = Campo(cedente, "Email"),
+            Telefono = Campo(cedente, "Telefono"),
         };
 
         var fattura = new Fattura
