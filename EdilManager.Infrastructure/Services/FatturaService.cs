@@ -155,12 +155,19 @@ public class FatturaService(IDbContextFactory<ApplicationDbContext> factory, Arc
         string? avviso = null;
         if (nomeCantiere is not null)
         {
-            var avvisi = new List<string>();
-            foreach (var f in fatture)
+            // Cartelle e copie di file (magari su una cartella di rete) per ogni fattura: fuori dal thread dell'interfaccia,
+            // altrimenti con centinaia di fatture la finestra resta ferma finché non finiscono.
+            var avvisi = await Task.Run(() =>
             {
-                var esito = new EsitoSalvataggio(false, f.Fornitore.Denominazione, nomeCantiere, f.NumeroDocumento, f.DataDocumento);
-                if (archivio.CopiaInCantiere(esito, nomeCantiere) is { } a) avvisi.Add(a);
-            }
+                var elenco = new List<string>();
+                foreach (var f in fatture)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var esito = new EsitoSalvataggio(false, f.Fornitore.Denominazione, nomeCantiere, f.NumeroDocumento, f.DataDocumento);
+                    if (archivio.CopiaInCantiere(esito, nomeCantiere) is { } a) elenco.Add(a);
+                }
+                return elenco;
+            }, ct);
             if (avvisi.Count > 0)
                 avviso = $"Le fatture sono state assegnate, ma {avvisi.Count} copie nell'archivio non sono riuscite. {avvisi[0]}";
         }
