@@ -85,8 +85,9 @@ public class PecImportService
             try
             {
                 var (fornitore, fattura, cup) = FatturaPaParser.Parse(stream);
-                await SalvaFatturaAsync(fornitore, fattura, cup, ct);
-                result.FattureImportate++;
+                var esito = await SalvaFatturaAsync(fornitore, fattura, cup, ct);
+                if (esito.Nuova) result.FattureImportate++;
+                else result.FattureDuplicate++;
             }
             catch (Exception ex)
             {
