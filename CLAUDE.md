@@ -65,6 +65,9 @@ Come funziona l'interfaccia:
   storico (`Statordinarie`); i tipi nuovi usano `OreStraordinarie`.
 - **Fatture:** elenco; un unico pulsante «Importa fatture» per uno o più file `.xml` (FatturaPA) o `.pdf` con riepilogo;
   `FatturaService.ImportaAsync` sceglie il parser in base all'estensione; i file non validi vengono rifiutati.
+  Nell'XML (`FatturaPaParser`) imponibile e imposta sono la **somma di tutti i blocchi `DatiRiepilogo`** (uno per aliquota IVA) e il totale è
+  `ImportoTotaleDocumento` se il file lo dichiara (bollo e arrotondamenti compresi, come nel PDF), altrimenti imponibile + imposta. Le fatture XML già
+  importate prima di questa correzione non cambiano (un reimport non aggiorna una fattura già presente).
   Il PDF (`FatturaPdfParser`, PdfPig + regole sul testo) ha due percorsi: il PDF di visualizzazione standard della fattura
   elettronica (blocchi «Cedente/prestatore» e «RIEPILOGHI IVA E TOTALI», provato su 3 PDF reali di PA) è letto con regole
   precise e dà anche anagrafica fornitore, tipo documento (TD01, TD24...) e modalità di pagamento; qualsiasi altro PDF passa
@@ -282,6 +285,9 @@ Cose da ricordare:
 - `DataGrid`: per allineare a destra una colonna di importi non basta `HorizontalAlignment="Right"` sul `TextBlock` (il `ContentPresenter`
   della cella si restringe al contenuto e il valore resta a sinistra). Servono `HeaderStyle="RightHeader"`, `ElementStyle="RightCell"`
   **e** `CellStyle="RightCellContainer"` (tutti in `App.xaml`).
+- `DataGrid`, ordinamento: una colonna legata a un testo già formattato (data `dd/MM/yyyy`, importo «1.000,00 €», «n fatture») ordina per quel testo, e
+  l'ordine esce sbagliato. Ogni colonna di date, importi o conteggi deve avere `SortMemberPath` su una **chiave tipizzata della riga** (`DateOnly`, `decimal`,
+  `int`...): per convenzione una proprietà con suffisso `Ordine` (`DataOrdine`, `TotaleOrdine`, `ScadenzaOrdine`...) accanto al testo mostrato.
 - `DatePicker`: i binding di `DisplayDateStart/End/DisplayDate` a proprietà di sola lettura vanno scritti con `Mode=OneWay`.
 - SQLite non sa fare `Sum` né `OrderBy` su `decimal`: si leggono i valori e si sommano in memoria (vedi `DashboardService`).
 - Nei progetti WPF `System.IO` non è tra gli using impliciti.
