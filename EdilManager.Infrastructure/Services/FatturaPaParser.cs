@@ -57,9 +57,12 @@ public static class FatturaPaParser
 
         var cup = CupUnico(root, ignoraCupNonValido);
 
-        var riepilogo = Desc(root, "DatiRiepilogo");
-        decimal.TryParse(Desc(riepilogo, "ImponibileImporto")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var imponibile);
-        decimal.TryParse(Desc(riepilogo, "Imposta")?.Value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var imposta);
+        // Una fattura con più aliquote IVA ha un blocco DatiRiepilogo per aliquota: imponibile e imposta sono la somma di tutti.
+        var riepiloghi = root.Descendants().Where(e => e.Name.LocalName == "DatiRiepilogo").ToList();
+        var imponibile = riepiloghi.Sum(r => Importo(Desc(r, "ImponibileImporto")?.Value));
+        var imposta = riepiloghi.Sum(r => Importo(Desc(r, "Imposta")?.Value));
+        // Il totale scritto nel documento (comprende bollo e arrotondamenti, come nel PDF); se manca, imponibile + imposta.
+        var totaleDichiarato = Importo(Desc(datiGeneraliDoc, "ImportoTotaleDocumento")?.Value);
 
         var datiPagamento = Desc(root, "DatiPagamento");
         var modalita = Desc(datiPagamento, "ModalitaPagamento")?.Value;
@@ -98,7 +101,7 @@ public static class FatturaPaParser
             Cliente = cliente.Length > 0 ? cliente : null,
             TotaleImponibile = imponibile,
             TotaleImposta = imposta,
-            TotaleDocumento = imponibile + imposta,
+            TotaleDocumento = totaleDichiarato > 0 ? totaleDichiarato : imponibile + imposta,
             ModalitaPagamento = modalita,
             DataScadenzaPagamento = scadenza,
             ImportoPagamento = importoPag == 0 ? null : importoPag,
@@ -107,6 +110,12 @@ public static class FatturaPaParser
 
         return (fornitore, fattura, cup);
     }
+
+    // Un importo del file (con il punto decimale); se manca o non si legge vale zero.
+    private static decimal Importo(string? valore) =>
+        decimal.TryParse(valore, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var importo)
+            ? importo
+            : 0m;
 
     // Il CUP può stare in più punti: DatiGenerali, DatiOrdineAcquisto, DatiContratto, DatiConvenzione..., ripetuto per riga,
     // oppure scritto nei testi liberi (Causale, Descrizione, RiferimentoTesto). Ripetuto è lo stesso CUP; due CUP diversi
